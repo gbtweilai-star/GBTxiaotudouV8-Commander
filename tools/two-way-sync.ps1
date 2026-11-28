@@ -1,4 +1,4 @@
-﻿# gbt-capability: two-way-sync
+# gbt-capability: two-way-sync
 # 开发者：自由的风 · 永久钢印 · 禁止删除
 <#
 two-way-sync.ps1 — 交付树 ↔ live 工作仓 双向同步（执行器）

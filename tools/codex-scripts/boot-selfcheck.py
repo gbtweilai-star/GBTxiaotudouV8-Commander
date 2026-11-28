@@ -155,6 +155,21 @@ EXTRA_JUDGMENTS = [
     #    Windows 任务计划 GBT-MonitorLoop（每 2 分钟）。任务被停/被删/机器刚起来，
     #    在读数上和"一切正常"完全一样 —— 所以这一条专门判"心跳还新不新"（>600s 即红）。
     ("多域监控·循环活着", ["-X", "utf8", "tools/codex-scripts/monitor-loop-health.py"]),
+  # 2026-11-27 加（验收体系审计抓出的洞）：万能插是唯一主执行器，但它自己的 verify
+  #    之前**没挂在开机自检**（0 匹配）——真坏了开机不知道。这条把 13 项自检
+  #    （识别路径/URL/命令/图片/视频、view 接口、生成接口、未接执行器诚实、schema 等）
+  #    收进开机闸；任一红就 exit 1。证伪实测过：注入 classify 故障 → verify 红 4 项。
+    ("万能插自检13项", ["-X", "utf8", "-c",
+                     "import sys; sys.path.insert(0,'.'); from gbt_allinone import universal_plug as U; "
+                     "r=U.run('verify'); print(r); sys.exit(0 if r.get('ok') else 1)"]),
+    # 2026-11-28 主人令：每次重启/切模型自动自检，让模型知道自己有哪些能力。
+    # 核对「能力宣言是否与注册表同步」——注册表加了位却没重生成宣言就红。
+    ("能力宣言与注册表同步", ["-X", "utf8", "-c",
+        "import subprocess,sys;"
+        "r=subprocess.run([sys.executable,'tools/gen-capability-manifest.py','--check'],"
+        "capture_output=True,text=True,encoding='utf-8',errors='replace');"
+        "print((r.stdout or r.stderr).strip()[:200]);"
+        "sys.exit(r.returncode)"]),
 ]
 
 JUDGMENTS = [
@@ -164,6 +179,14 @@ JUDGMENTS = [
     #    ③ 两层记忆都在位（视觉缓存层四能力 + 语义记忆层）④ 真跑闭环（digest→recall）
     #    ⑤ **负控**：未列出的 op 必须 fail-closed。上游"还没放代码"时判**如实报缺**也算过。
     ("VLX-Flow 接入", "gbt_allinone.tests.test_vlx_flow_intake"),
+ # 2026-11-26 加（七步法第七步挂点）：主人令「把全网热度第一的 AI 短剧导演项目蒸进来」
+    #   +「以云端大模型反向调用算力驱动ComfyUI这条路为主」+「所有连接使用触手实现」。
+    #   pro_director（Toonflow-app 22,906★）与 gateway-llm（云端反向调用 ComfyUI 通道）
+    #   都是本轮新接入的外部件 —— 判五件事：① 钢印（接自哪个上游、MIT、只蒸思想）
+    #   ② 三处齐（注册表 + 分派）③ 真跑闭环走唯一门（plan→check）
+    #   ④ 未列出 op fail-closed（负控，防恒真）⑤ gateway-llm 四件资产登记触手
+    #   gateway_llm 且触手账 bind≥4（L5/L7）。判定不依赖外网（只读盘上文件与本地分派）。
+    ("职业导演与云端驱动接入", "gbt_allinone.tests.test_pro_director_intake"),
  # 2026-10-11 加（主人令「重启机制下达一条硬性指令」：重启后必须接通上帝视角 +
     #    自检 + 把发现登记）—— 见 HEARTBEAT.md 顶部那一节。
     ("重启硬指令·三件齐", "gbt_allinone.tests.test_restart_mandate"),
@@ -254,6 +277,36 @@ JUDGMENTS = [
     # 那一轮真实覆盖是 62/125。这条判据守：缺文件必须红 · 跨批红必须并起来 ·
     # 说不出用例名的红也不许吞（写「未记到用例名」）· 超时不算红。
     ("满仓覆盖按并集现算", "gbt_allinone.tests.test_sweep_union_coverage"),
+    # 2026-11-27 加（验收体系审计）：本轮新接的三块能力必须进开机闸，否则
+    #    「接上了、后来悄悄坏了」没人知道（七步法第七步的要求）。
+    ("AntiCAP 验证码视觉", "gbt_allinone.tests.test_anticap_cap"),
+    ("固化与进化守卫", "gbt_allinone.tests.test_consolidation_guard"),
+    ("本地主权与放射拓扑", "gbt_allinone.tests.test_local_sovereignty"),
+    # 2026-11-27 主人令「每次验收必须盖 GBT 钢印、每条可追根源」：钢印判据含
+    #   篡改/伪造钢印的负控证伪，挂进开机闸才算真落地。
+    ("验收钢印（含篡改负控）", "gbt_allinone.tests.test_verification_seal"),
+    # 2026-11-27 主人令：扫描默认=穿透式交叉扫描 + 五类安全全覆盖（病因/故障/漏洞/病毒/木马）。
+    ("全方位安全扫描五类", "gbt_allinone.tests.test_omni_security_scan"),
+    # 2026-11-27 主人令：脑眼手嘴同拍、禁截图传统动作、台湾腔女声。
+    ("脑眼手嘴同拍", "gbt_allinone.tests.test_brain_eye_hand_mouth"),
+    # 2026-11-27 主人令：对话/汇报/故障/有趣都说、任务静默；七情六欲情绪；APP 内播放不弹窗。
+    ("嘴策略与情绪", "gbt_allinone.tests.test_voice_policy"),
+    ("情绪语音与APP内播放", "gbt_allinone.tests.test_voice_emotion"),
+    # 2026-11-27 主人令：渗透四张牌的选型知识与使用时机吸收进大脑执行层（本机未装不假装）。
+    ("渗透工具选型知识", "gbt_allinone.tests.test_pentest_knowledge"),
+    # 2026-11-28 铁律：汇报前必须过声称闸（防"数字说错""固化落临时区"这类低级错误）。
+    ("声称闸·汇报前对账", "gbt_allinone.tests.test_claim_gate"),
+    # 2026-11-28 主人令：神经邻域/感知邻域——自身能力位+外部插件+技能全在感知范围内。
+    ("感知邻域三层覆盖", "gbt_allinone.tests.test_sensory_neighborhood"),
+    # 2026-11-28：能力宣言（重启/切模型后模型要知道自己有什么）判据。
+    ("能力宣言与开机自检", "gbt_allinone.tests.test_capability_manifest"),
+    # 2026-11-28 主人令：验收=闭环+全量测试全通过。这里挂闸自检（含 skip_tests 必 False 的证伪），
+    # 完整验收（op=full，跑全量 240 文件）另跑，不塞进 boot 免得开机太慢。
+    ("验收闭环闸", "gbt_allinone.tests.test_acceptance_gate"),
+    # 2026-11-28：把「假红识别能力」本身钉成判据——双 runner（unittest+pytest）、
+    #   skip≠红≠通过、验收闸也双 runner。证伪实测：拆掉双 runner 判据即红。
+    ("假红识别能力", "gbt_allinone.tests.test_false_red_capability"),
+    # ⚠️ 这里只能放 (label, module_str)；要跑自有命令请加到 EXTRA_JUDGMENTS。
 ]
 
 DRIFT_GATE = ROOT / "plugins" / "gbt-master" / "tools" / "verify-installed-copy.mjs"
@@ -516,15 +569,79 @@ def selfcheck(quick: bool = False, jobs: int = 1, panel: str = "") -> dict:
     return result
 
 
+def _narrate(scene: str, text: str) -> dict:
+    """按嘴策略说一句（fault/fun 必说，task 静默）。best-effort，说不动不拖垮自检。"""
+    try:
+        sys.path.insert(0, str(ROOT))
+        from gbt_allinone import voice_policy as _vp
+        return _vp.narrate(scene, text)
+    except Exception as e:                                       # noqa: BLE001
+        return {"ok": False, "decided": "failed", "why": "%s: %s" % (type(e).__name__, e)}
+
+
+def _seal_steps(rep: dict) -> dict:
+    """2026-11-27 主人令：每次验收必须盖 GBT 钢印、每条可追根源。
+
+    对每条 step 盖一张钢印（证据=rc/读数/秒数，溯源=执行的 cmd），把 seal id 回写进 step。
+    只写验收台账 state/verification/seals.jsonl，**不改任何被验对象**；盖章失败如实记
+    step["gbt_seal"]="SEAL_FAILED"，不让盖章拖垮自检本身。
+    """
+    try:
+        sys.path.insert(0, str(ROOT))
+        from gbt_allinone import verification_seal as VS
+    except Exception as e:                                       # noqa: BLE001
+        return {"sealed": 0, "error": "%s: %s" % (type(e).__name__, e)}
+    n = 0
+    for s in rep.get("steps") or []:
+        # policy 类脚本的 rc 是「判据条数」（如 rc=3 表示 3 条全过），不是失败码；
+        # 验收通过与否以 runner 已判定的 s["ok"] 为准——ok 为真就记 exit_code=0，
+        # 原始 rc 一律保留在 raw_rc，证据不丢、钢印仍能盖。
+        passed = bool(s.get("ok"))
+        r = VS.seal(
+            s.get("step", "?"),
+            "ok" if passed else "red",
+            {"cmd": s.get("cmd", ""), "exit_code": 0 if passed else (s.get("rc") or 1),
+             "raw_rc": s.get("rc"), "passed": passed,
+             "proof": s.get("now", "")[:300], "seconds": s.get("seconds")},
+            {"criterion": s.get("cmd", ""), "runner": "tools/codex-scripts/boot-selfcheck.py"},
+        )
+        if r.get("ok"):
+            s["gbt_seal"] = r["seal"]["id"]
+            n += 1
+        else:
+            s["gbt_seal"] = "SEAL_FAILED:" + str(r.get("status"))
+    return {"sealed": n, "total": len(rep.get("steps") or [])}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="开机自检（只读）")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--quick", action="store_true", help="跳过重启验收单")
+    ap.add_argument("--seal", action="store_true",
+                    help="给每条验收盖 GBT 钢印（写 state/verification 台账，不改被验对象）")
+    ap.add_argument("--narrate", action="store_true",
+                    help="用台湾腔女声把结果说出来（有红=故障必说，全绿=汇报说）")
     ap.add_argument("--jobs", type=int, default=_auto_jobs(),
                     help="并发度：默认按可用内存自动定（主脑扇出、触手同时回话）；1=顺序（老行为）")
     ap.add_argument("--panel", default="", help="把结果落成一张**分类显示面板**（自包含 HTML）")
     a = ap.parse_args(argv)
     rep = selfcheck(quick=a.quick, jobs=a.jobs, panel=a.panel)
+    # 2026-11-27 主人令：汇报要说出来；有红按故障必说，全绿按汇报说。
+    if a.narrate:
+        try:
+            _red = int(rep.get("red_count") or 0)
+            _tot = len(rep.get("steps") or [])
+            if _red:
+                _bad = [s["step"] for s in (rep.get("steps") or []) if not s.get("ok")][:3]
+                rep["narrate"] = _narrate(
+                    "fault", "開機自檢有 %d 條紅燈，%s，我來查。" % (_red, "、".join(_bad)))
+            else:
+                rep["narrate"] = _narrate(
+                    "report", "開機自檢 %d 步全部綠燈，沒問題。" % _tot)
+        except Exception as e:                                   # noqa: BLE001
+            rep["narrate"] = {"ok": False, "decided": "failed", "why": str(e)[:120]}
+    if a.seal:
+        rep["seal_report"] = _seal_steps(rep)
     if a.json:
         print(json.dumps(rep, ensure_ascii=False, indent=2))
     else:
@@ -534,10 +651,11 @@ def main(argv=None) -> int:
                  " · ".join("%s %d(红 %d)" % (c, v["n"], v["red"])
                             for c, v in rep["by_cat"].items())))
         for s in rep["steps"]:
-            print("  %s %-18s %6s秒  %s"
+            _seal_tag = (" [" + s["gbt_seal"] + "]") if s.get("gbt_seal") else ""
+            print("  %s %-18s %6s秒  %s%s"
                   % ("✅" if s["ok"] else "🔴", s["step"],
                      ("%.1f" % s["seconds"]) if isinstance(s.get("seconds"), (int, float)) else "—",
-                     s["now"][:96]))
+                     s["now"][:96], _seal_tag))
         print("-" * 78)
         print("结论：%s（红 %d 条）" % ("全绿" if rep["ok"] else "有红", rep["red_count"]))
         if rep["red_count"]:

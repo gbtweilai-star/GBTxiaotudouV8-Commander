@@ -1120,6 +1120,27 @@ def invoke(method: str, *args, **kwargs) -> dict:
     就是"这根触手没思考"，而且**不会报错**（静默漏掉，正是铁律 6 要防的形态）。
     """
     cog = build_cognition(method=method, intent=str(kwargs.get("intent") or ""))
+
+    # 🔴 2026-11-26 主人令 · 触手作战条令（tentacle_doctrine）两条硬口径：
+    #   D3：只用前台真实键鼠。后台 PostMessage 点击 / UIA 直写默认拒，显式 allow_legacy 才放行。
+    #   D1：每根触手执行前经统一脑接口取一次决策（共享脑池：默认本地快脑，判不出升云）。
+    # 这两条都放在派单前、且不碰 _invoke_core 的十几条 return —— 漏一条就等于那根触手没纪律。
+    try:
+        from .. import tentacle_doctrine as _TD
+        _gate = _TD.check_input(str(method or ""),
+                                allow_legacy=bool(kwargs.get("allow_legacy", False)))
+        if not _gate.get("ok"):
+            return {"ok": False, "method": str(method or ""),
+                    "status": _gate.get("status"), "why": _gate.get("why"),
+                    "cognition": cog, "doctrine": "D3_human_style_input"}
+        # D1 脑接口：只对显式给 intent 的调用取决策（auto 模式 _invoke_core 已过 brain_exec，
+        # 避免重复路由）；回执带 brain_decision，不拦截执行。
+        _brain = None
+        if str(kwargs.get("intent") or "").strip() and str(method or "").strip() not in ("auto", "", "自动"):
+            _brain = _TD.brain_decision(str(kwargs["intent"]))
+    except Exception:                                          # noqa: BLE001
+        _gate, _brain = None, None                            # 条令模块缺失不阻断既有执行（降级不造假）
+
     # ★ 主动技能 · 脉冲：`invoke("pulse")` 直达，不必绕硬件层去猜方法名。
     #   放这里而不是放硬件 mixin 里，是因为脉冲广播的是**桥这一层**的状态
     #   （在线与否 / 能力面 / 覆盖度），不是某一只手的动作。
@@ -1156,8 +1177,13 @@ def invoke(method: str, *args, **kwargs) -> dict:
         if not cog.get("ok"):
             result.setdefault("cognition_degraded", True)
             result.setdefault("cognition_why", cog.get("why"))
+        if _brain is not None:
+            result.setdefault("brain_decision", _brain)        # D1：这根触手这次取的脑决策
+        if _gate is not None and _gate.get("legacy"):
+            result.setdefault("legacy_input", True)            # D3：显式放行的传统方式要标出来
         return result
-    return {"ok": True, "result": result, "cognition": cog}
+    return {"ok": True, "result": result, "cognition": cog,
+            **({"brain_decision": _brain} if _brain is not None else {})}
 
 
 def plan(intent: str) -> dict:

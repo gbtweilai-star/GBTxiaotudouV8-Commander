@@ -1,4 +1,4 @@
-﻿# gbt-capability: notify_desktop
+# gbt-capability: notify_desktop
 # 开发者：自由的风 · 永久钢印 · 禁止删除
 <#
 notify-desktop.ps1 — 零依赖 Windows 桌面通知（WinRT Toast，Win10/11）

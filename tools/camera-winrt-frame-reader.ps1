@@ -1,4 +1,4 @@
-﻿# camera-winrt-frame-reader.ps1 — MediaFrameReader 连续帧（BGRA raw）
+# camera-winrt-frame-reader.ps1 — MediaFrameReader 连续帧（BGRA raw）
 param(
   [string]$OutDir = "camraw",
   [int]$Frames = 10,

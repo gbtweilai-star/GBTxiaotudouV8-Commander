@@ -56,6 +56,21 @@ def _is_executable(p: pathlib.Path) -> bool:
     return p.suffix.lower() in (".exe", ".com", ".bat", ".cmd", ".msi")
 
 
+# 🔴 2026-11-26：图片/视频文件后缀 —— 判成 image/video 类，万能插才生成 view op
+#   （原来所有文件都判 path，图片/视频只当普通文件读字节，永远不会被"看"）。
+_VISUAL_IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+_VISUAL_VIDEO_SUFFIXES = (".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v")
+
+
+def _visual_kind(p: pathlib.Path) -> str | None:
+    suf = p.suffix.lower()
+    if suf in _VISUAL_IMAGE_SUFFIXES:
+        return "image"
+    if suf in _VISUAL_VIDEO_SUFFIXES:
+        return "video"
+    return None
+
+
 def classify(target: str) -> dict:
     """判断 target 是什么。**纯分析、不联网、不落盘** —— policy 也要调用它。"""
     t = (target or "").strip()
@@ -68,6 +83,11 @@ def classify(target: str) -> dict:
     #   （如 `icons/avatar.png`）——它们也不该被下一条「裸域名 ⇒ https」抢走。
     if re.match(r"^[A-Za-z]:[\\/]", t):
         p = pathlib.Path(t)
+        _vk = _visual_kind(p)
+        if _vk:
+            return {"kind": _vk, "path": str(p),
+                    "why": "%s 路径（盘符，%s）⇒ 万能插原生视觉可 view" % (
+                        _vk, "存在" if p.exists() else "尚未存在")}
         if p.is_dir():
             return {"kind": "dir", "path": str(p), "why": "目录（盘符路径）"}
         if p.exists():
@@ -89,6 +109,13 @@ def classify(target: str) -> dict:
     #   （它含 `/`）。带 `://` 的一律交给下面的 SCHEME_RE 判，不在这一步截。
     if ("://" not in t) and ("/" in t or "\\" in t or pathlib.Path(t).exists()):
         p = pathlib.Path(t)
+        # 🔴 图片/视频后缀优先于「存在性」判定：万能插是「没固定插座，给个连接点就自动识别」，
+        #   路径还不存在也该认得出类型（invoke 时会如实报文件不存在，不冒充成功）。
+        _vk = _visual_kind(p)
+        if _vk:
+            return {"kind": _vk, "path": str(p),
+                    "why": "%s 路径（%s）⇒ 万能插原生视觉可 view" % (
+                        _vk, "存在" if p.exists() else "尚未存在")}
         if p.is_dir():
             return {"kind": "dir", "path": str(p), "why": "目录（相对路径）"}
         if p.exists():
@@ -96,6 +123,16 @@ def classify(target: str) -> dict:
                 return {"kind": "bin", "path": str(p), "why": "可执行文件（相对路径）"}
             return {"kind": "path", "path": str(p), "why": "文件（相对路径）"}
         return {"kind": "path", "path": str(p), "why": "路径（不存在）"}
+
+    # 🔴 2026-11-26：图片/视频**裸文件名**（a.png / clip.mp4）排在「裸域名⇒https」之前判。
+    #   否则不带路径分隔符的图片名会掉进下面的裸域名兜底，被当成 https://a.png，
+    #   万能插因此认不出 image/video、生成不了 view 接口（自检实测抓出）。
+    #   只有「整串就是一个图片/视频后缀名」才吃，http:// 等带 scheme 的不受影响。
+    if "://" not in t and re.fullmatch(r"[^\s/\\]+\.(png|jpe?g|webp|gif|bmp|mp4|mov|avi|mkv|webm|m4v)", t, re.I):
+        _vk = _visual_kind(pathlib.Path(t))
+        if _vk:
+            return {"kind": _vk, "path": t,
+                    "why": "%s 裸文件名 ⇒ 万能插原生视觉可 view" % _vk}
 
     # 🔴 2026-11-26：浏览器 CDP 接管点 —— 必须**排在 scheme 分支之前**判，
     #   否则 http:// 会被下面 SCHEME_RE 一律吞成普通 http（实测过，这是真顺序坑）。

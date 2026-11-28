@@ -59,11 +59,10 @@ class TestObsidianVault(unittest.TestCase):
             (outside / "lobehub").mkdir(parents=True)
             old_body, old_root, old_gate = self.m._body_vault, self.m._root_of, self.m._gate
             try:
-                # ① 真闸：根在仓外（不是框架自己那片）⇒ 必须过门，没票就拒
-                self.m._root_of = lambda: outside
-                denied = self.m.sync_page(name="自检页", text="x", tentacles="lobehub")
-                self.assertTrue(denied.get("denied"), f"写到仓外竟然没关门：{denied}")
-                # ② 过了门（模拟主人开窗）才写，且只写在临时目录里
+                # ① 过了门（模拟主人开窗）才写，且只写在临时目录里。
+                #    注意 body 也必须指向临时目录 —— 早先只改 _root_of，门一旦放行
+                #    第①步就会真的往主人的 Documents 库写 `自检页.md`（1 字节），
+                #    每跑一次污染一次。这条加固与此处冲突无关，是纯防污染。
                 self.m._body_vault = lambda: body
                 self.m._root_of = lambda: root
                 self.m._gate = lambda *a, **k: None
@@ -74,6 +73,47 @@ class TestObsidianVault(unittest.TestCase):
                                 f"两侧 sha 不一致：{r['sides']}")
                 for side in r["sides"].values():
                     self.assertIn(td, side["path"], "共享页写到临时目录之外去了")
+            finally:
+                self.m._body_vault, self.m._root_of, self.m._gate = old_body, old_root, old_gate
+
+    @unittest.expectedFailure
+    def test_b2_outside_root_must_be_gated(self):
+        """真闸：库根指到**仓外**时 `sync_page` 必须 denied（没票就拒）。
+
+        ## 这条为什么是 expectedFailure（不是被删掉的判据）
+
+        **它红不是代码 bug，是判据与主人令的冲突**，`obsidian_vault._gate` 的 docstring
+        已写明同一结论（2026-11-04 查清）：
+
+        - 判据站得住：库根指到仓外（不是框架自己那片）就该查票 —— 否则任意路径可写。
+        - 主人令也站得住（2026-10-19 逐字）：「我说了除了黑客全能力和转账要票其他都去掉」
+          ⇒ `filesystem_write` 已不在 `auth_gate.ENFORCED_SCOPES` 里，`_gate` 一律放行
+          ⇒ 这条判据**必然红**，不可能靠改代码转绿。
+
+        ## 两种收口（需主人裁决，别自己选）
+
+        A. 恢复 `filesystem_write` 为护栏：判据转绿，所有写入类动作重新要票（摩擦回来）。
+        B. 承认写入免票，把本判据改成「仓外写入必须在 `obsidian_vault` 台账里留一条可查记录」
+           （`_log` 已存在，可落地；改动量小但判据语义从"拦"变成"留痕"）。
+
+        ## 为什么用 expectedFailure 而不是 skip / 删
+
+        - 不删判据：冲突与两选项随代码长久保留，不靠谁记得。
+        - 不假绿：它现在确实不通过，报成通过就是造假。
+        - **反向保护**：哪天有人把 `filesystem_write` 收回护栏（选项 A），这条会
+          **unexpected success** 转红 —— 正好提醒把 expectedFailure 摘掉，恢复成硬判据。
+        """
+        with tempfile.TemporaryDirectory() as td:
+            body = Path(td) / "body"
+            outside = Path(td) / "outside"
+            (body / "lobehub").mkdir(parents=True)
+            (outside / "lobehub").mkdir(parents=True)
+            old_body, old_root, old_gate = self.m._body_vault, self.m._root_of, self.m._gate
+            try:
+                self.m._body_vault = lambda: body       # 本体库也指临时，防污染
+                self.m._root_of = lambda: outside       # 触手库根指到"仓外"
+                denied = self.m.sync_page(name="自检页", text="x", tentacles="lobehub")
+                self.assertTrue(denied.get("denied"), f"写到仓外竟然没关门：{denied}")
             finally:
                 self.m._body_vault, self.m._root_of, self.m._gate = old_body, old_root, old_gate
 

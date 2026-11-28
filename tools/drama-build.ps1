@@ -1,4 +1,4 @@
-﻿# gbt-capability: drama_forge
+# gbt-capability: drama_forge
 # 开发者：自由的风 · 永久钢印 · 禁止删除
 <#
 drama-build.ps1 — 短剧一键产线（剧本 → 分镜 → SAPI 旁白 → SRT → 竖屏 MP4）

@@ -80,6 +80,9 @@ class PolicyDecision:
     action: str = ""
     allow_private: bool = False
     details: dict = field(default_factory=dict)
+    # observed = 本次动作实际触达的作用域全量（含按 Owner 规则免票的身体类作用域）；
+    # scopes = 当前仍进入授权计算的作用域。把两者分开，免票不能把审计做成失明。
+    observed: tuple[str, ...] = ()
 
     @property
     def gated(self) -> tuple:
@@ -146,9 +149,14 @@ MONEY_KINDS = frozenset({"transfer"})          # 转账类：**仍要主人**（
 #     否则 body_click/body_type 那批「设备即本体」位等于被阉割）
 #   audio_output（edge-tts 免费 / 本地 SAPI 兜底，不花钱）· filesystem_write（自我保护机制在代码里，但不要票）
 HUMAN_GATES = frozenset({
-    # 危险能力
-    "privacy_read", "process_execute", "network_private", "osint_private",
-    "remote_device", "deploy_publish", "deploy_force",
+    # ── 2026-11-27 主人令：「以后除了危险能力和资金转账出去需要终端YES确认其他一切都不需要」──
+    # 选定口径（第二档）：转账 + 花钱 + 高危破坏 要票；日常技术动作全免票。
+    # 移出票门（自动放行）：privacy_read / process_execute / network_private / osint_private
+    #   —— 日常技术动作（读屏/起进程/内网/内网扫描），频繁要票等于"每步回终端敲YES"，物理上不可用。
+    # 高危破坏（保留）：remote_device（远控接管）
+    "remote_device",
+    # 高危破坏 · 生产（保留）
+    "deploy_publish", "deploy_force",
     # 资金 / 转账（主人明确要求必须拿票）
     "transfer", "external_llm", "data_export",
 })
@@ -316,6 +324,7 @@ def evaluate(kind: str, payload: dict | None = None) -> PolicyDecision:
     p = dict(payload or {})
     op = str(p.get("op") or p.get("action") or p.get("method") or "").lower()
     scopes: list[str] = []
+    observed: list[str] = []
     risk = "low"
     action = op or kind
     allow_private = False
@@ -345,6 +354,8 @@ def evaluate(kind: str, payload: dict | None = None) -> PolicyDecision:
             #    全部**静默落空**，scopes 永远为空：审计看不出动作影响、risk 恒 low、
             #    作用域判据（scan_cap/figure_gate/ledger_note/code_patch 等）全红。
             #    "要不要票"由 PolicyDecision.gated 单独判定，与"动了什么"无关。
+            if item and item not in observed:
+                observed.append(item)
             if item and item not in scopes:
                 scopes.append(item)
         # 风险分级：**读隐私比落盘更重**。原表漏了 privacy_read / osint_private / transfer
@@ -715,7 +726,16 @@ def evaluate(kind: str, payload: dict | None = None) -> PolicyDecision:
                     if str(p.get("do") or "").lower() != "launch":
                         add("privacy_read")
             else:
-                add("process_execute", "filesystem_write")   # 插座类型判不出 ⇒ 按最重收口
+                # 🔴 2026-11-28 口径定案（主人令）：「除了我规定的两个要票（危险能力 + 资金转账）
+                #   其余一切不需要票」。所以判不出插座类型时：
+                #     · **作用域按最重登记**（process_execute + filesystem_write）—— 审计、风险分级、
+                #       判据都靠它，这是"留痕"，不能省；
+                #     · **但不因此要票** —— 要票集合只由 HUMAN_GATES 决定，而那两个作用域已按
+                #       2026-11-27 令移出票门。想靠"判不出类"把票偷偷加回来（扩 HUMAN_GATES）
+                #       会被 `test_capability_no_cripple` 挡住，那是对的：一旦扩，日常动作又会变成
+                #       每步回终端敲 YES，物理上不可用。
+                #     · fail-closed 落在"作用域全登记 + 风险按最重"，**不落在"要票"**。
+                add("process_execute", "filesystem_write")   # 插座类型判不出 ⇒ 按最重登记（不扩票门）
         elif _pop == "plug" and _sock == "app":
             add("privacy_read")           # 列窗口/读标题本身就是隐私载体
         elif _pop not in ("status", "sockets", "snapshot", "energy", "selftest", "plug"):
@@ -1272,7 +1292,7 @@ def evaluate(kind: str, payload: dict | None = None) -> PolicyDecision:
     # 说自己要说的话/动自己面前键鼠）—— 这是"身体"，不是"攻击面"。
     # 仍要票：process_execute / remote_device / privacy_read（看别人隐私）/
     # osint_private / deploy_* / owner_control / external_llm / data_export。
-    _OWN_SENSES = {"vision", "vision_grounding", "vision_snapshot", "vision_diff",
+    _OWN_SENSES = {"vision", "vision_grounding", "vision_snapshot", "vision_diff", "vision_loop",
                    "body_see", "body_say", "body_volume", "body_click", "body_type", "body_realtime",
                    "tentacle", "tentacle_manifest", "voice", "hf_voice", "digital_human",
                    "audio_extract", "voice_studio"}
@@ -1305,7 +1325,8 @@ def evaluate(kind: str, payload: dict | None = None) -> PolicyDecision:
         add("transfer")
 
     return PolicyDecision(kind=kind, risk=risk, scopes=tuple(scopes),
-                          action=action, allow_private=allow_private, details=details)
+                          action=action, allow_private=allow_private, details=details,
+                          observed=tuple(observed))
 
 
 def authorize(kind: str, payload: dict | None = None) -> dict:

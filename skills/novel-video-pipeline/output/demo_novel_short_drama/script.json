@@ -1,0 +1,95 @@
+{
+  "title": "都市逆袭爽文·短剧分镜脚本",
+  "aspect_ratio": "9:16",
+  "target_resolution": "1080x1920",
+  "total_estimated_duration": 69.0,
+  "hook_3s": "开局暴雨夜休夫羞辱，前3秒直接拉满戏剧冲突",
+  "emotional_peak": "主角亮明龙神身份，一键叫停百亿注资实现权力反转",
+  "cliffhanger": "苏家股价开始崩盘，电话那头传来军部统帅的敬礼声",
+  "scenes": [
+    {
+      "scene_id": 1,
+      "shot_type": "特写 CLOSE-UP",
+      "camera_move": "Slow Zoom In",
+      "character": "反派女配",
+      "voice": "zh-CN-YunyangNeural",
+      "audio_text": "大雨倾盆的江城，苏家大院内。 签了这份离婚协议，拿着你那二十万医药费，滚出我们苏家！",
+      "subtitle_text": "签了这份离婚协议，拿着你那二十万医药费，滚出我们苏家！",
+      "visual_desc": "暴雨夜，豪华庄园大厅内，恶毒女子居高临下将离婚协议甩在浑身湿透的男子面前，满地雨水与反光",
+      "image_prompt": "Cinematic 9:16 vertical shot, pouring rain outside luxury villa lobby, arrogant elegant wealthy woman aggressively throwing divorce papers at a soaked humble man, dramatic lighting, volumetric rain reflections, 8k resolution, photorealistic, Unreal Engine 5 render",
+      "estimated_duration": 10.0
+    },
+    {
+      "scene_id": 2,
+      "shot_type": "中景 MEDIUM SHOT",
+      "camera_move": "Camera Push Forward",
+      "character": "旁白",
+      "voice": "zh-CN-YunxiNeural",
+      "audio_text": "林若雪把一份满是冰冷字眼的合同狠狠摔在叶凡脸上。\n周围所有的苏家族人，无不投来鄙夷与嘲笑的目光。",
+      "subtitle_text": "林若雪把一份满是冰冷字眼的合同狠狠摔在叶凡脸上。\n周围所有的苏家族人，无不投来鄙夷与嘲笑的目光。",
+      "visual_desc": "周围冷嘲热讽的家族亲戚，嘲弄嘴脸的特写镜头，金碧辉煌的背景衬托出男子的孤独",
+      "image_prompt": "Cinematic 9:16 vertical shot, group of snobbish wealthy relatives laughing and pointing fingers with scornful expressions, lavish chandelier background, shallow depth of field, high contrast, cinematic drama",
+      "estimated_duration": 11.4
+    },
+    {
+      "scene_id": 3,
+      "shot_type": "全景 WIDE SHOT",
+      "camera_move": "Pan Left to Right",
+      "character": "族人反派",
+      "voice": "zh-CN-YunyangNeural",
+      "audio_text": "一个入赘三年的废物，若雪如今贵为百亿集团总裁，你凭什么配得上她？",
+      "subtitle_text": "一个入赘三年的废物，若雪如今贵为百亿集团总裁，你凭什么配得上她？",
+      "visual_desc": "周围冷嘲热讽的家族亲戚，嘲弄嘴脸的特写镜头，金碧辉煌的背景衬托出男子的孤独",
+      "image_prompt": "Cinematic 9:16 vertical shot, group of snobbish wealthy relatives laughing and pointing fingers with scornful expressions, lavish chandelier background, shallow depth of field, high contrast, cinematic drama",
+      "estimated_duration": 7.6
+    },
+    {
+      "scene_id": 4,
+      "shot_type": "特写 REACTION SHOT",
+      "camera_move": "Rapid Whip Pan",
+      "character": "族人反派",
+      "voice": "zh-CN-YunyangNeural",
+      "audio_text": "若不是老爷子当年糊涂，你连进我苏家大门的资格都没有！",
+      "subtitle_text": "若不是老爷子当年糊涂，你连进我苏家大门的资格都没有！",
+      "visual_desc": "情节推进镜头：若不是老爷子当年糊涂，你连进我苏家大门的资格都没有！",
+      "image_prompt": "Cinematic 9:16 vertical frame, dramatic scene depicting modern urban novel climax, moody rim light, cinematic film still, detailed face expressions, high quality",
+      "estimated_duration": 6.2
+    },
+    {
+      "scene_id": 5,
+      "shot_type": "俯拍 HIGH ANGLE",
+      "camera_move": "Slow Crane Down",
+      "character": "旁白",
+      "voice": "zh-CN-YunxiNeural",
+      "audio_text": "叶凡面无表情地看着地上的协议书，雨水顺着额头滑落，嘴角却忽然浮现出一抹极度冰冷的弧度。\n三年潜龙归海，终究换不来半点温情。",
+      "subtitle_text": "叶凡面无表情地看着地上的协议书，雨水顺着额头滑落，嘴角却忽然浮现出一抹极度冰冷的弧度。\n三年潜龙归海，终究换不来半点温情。",
+      "visual_desc": "男子眼眸中闪烁凌厉寒芒，缓缓掏出一台纯黑钛金龙纹军用卫星电话，霸气展露",
+      "image_prompt": "Cinematic 9:16 dramatic low angle close-up, rugged handsome young man with sharp cold eyes looking up, pulling out an ultra-luxurious black gold dragon emblem encrypted satellite phone, rain drops on face, epic god-ray lighting, cinematic masterpiece",
+      "estimated_duration": 14.5
+    },
+    {
+      "scene_id": 6,
+      "shot_type": "特写 LOW ANGLE",
+      "camera_move": "Dramatic Zoom Out",
+      "character": "主角叶凡",
+      "voice": "zh-CN-YunjianNeural",
+      "audio_text": "他缓缓伸手，掏出兜里那部早已尘封已久的加密黑金卫星手机，按下了唯一的红色按键。 传我龙神令，即日起，全面终止对苏氏集团的百亿注资！",
+      "subtitle_text": "传我龙神令，即日起，全面终止对苏氏集团的百亿注资！",
+      "visual_desc": "男子眼眸中闪烁凌厉寒芒，缓缓掏出一台纯黑钛金龙纹军用卫星电话，霸气展露",
+      "image_prompt": "Cinematic 9:16 dramatic low angle close-up, rugged handsome young man with sharp cold eyes looking up, pulling out an ultra-luxurious black gold dragon emblem encrypted satellite phone, rain drops on face, epic god-ray lighting, cinematic masterpiece",
+      "estimated_duration": 15.5
+    },
+    {
+      "scene_id": 7,
+      "shot_type": "特写 CLOSE-UP",
+      "camera_move": "Slow Zoom In",
+      "character": "族人反派",
+      "voice": "zh-CN-YunyangNeural",
+      "audio_text": "三分钟内，我要苏家——重归尘埃！",
+      "subtitle_text": "三分钟内，我要苏家——重归尘埃！",
+      "visual_desc": "情节推进镜头：三分钟内，我要苏家——重归尘埃！",
+      "image_prompt": "Cinematic 9:16 vertical frame, dramatic scene depicting modern urban novel climax, moody rim light, cinematic film still, detailed face expressions, high quality",
+      "estimated_duration": 3.8
+    }
+  ]
+}

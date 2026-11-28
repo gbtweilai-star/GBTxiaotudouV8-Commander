@@ -1,4 +1,4 @@
-﻿# gbt-capability: comfyui
+# gbt-capability: comfyui
 # 开发者：自由的风 · 永久钢印 · 禁止删除
 <#
 start-comfyui-local.ps1 — 启动本机 ComfyUI（CPU，127.0.0.1:8188）。

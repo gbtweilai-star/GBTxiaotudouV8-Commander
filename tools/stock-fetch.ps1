@@ -1,4 +1,4 @@
-﻿# gbt-capability: drama_forge
+# gbt-capability: drama_forge
 # 开发者：自由的风 · 永久钢印 · 禁止删除
 <#
 stock-fetch.ps1 — 按镜取 CC 授权真实照片（Openverse API），给 drama-build 当 assets_dir。

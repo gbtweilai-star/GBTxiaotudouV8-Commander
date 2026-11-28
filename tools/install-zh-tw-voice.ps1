@@ -1,4 +1,4 @@
-﻿# gbt-capability: drama_forge
+# gbt-capability: drama_forge
 # 开发者：自由的风 · 永久钢印 · 禁止删除
 <#
 install-zh-tw-voice.ps1 — 装 Windows zh-TW 语言包（含本地台湾腔女声），不花钱。

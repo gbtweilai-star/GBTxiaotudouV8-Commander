@@ -1,0 +1,620 @@
+{
+  "note": "生成于 Commander 修复战役 2026-11-27，依据 tools/codex-scripts/llm-lanes.py 契约 + cloud_llm.py/key_gateway.py 实测接入点，无现成生成器手写重建",
+  "sources": [
+    {
+      "id": "src-kg-providers",
+      "on": "gbt_allinone/llm/key_gateway.py L171-296",
+      "name": "key_gateway.py PROVIDERS 主表（agnes 条目）",
+      "url": "gbt_allinone/llm/key_gateway.py",
+      "fetched": "2026-11-26",
+      "quote": "    dict(name=\"agnes\",     vault=\"agnes\",    envs=[\"AGNES_API_KEY\"],\n         url=\"https://apihub.agnes-ai.com/v1\", model=\"agnes-2.5-flash\",\n         wire=\"openai\", tier=\"primary\", quota_tokens=0, weight=1.00,\n         min_max_tokens=1024),"
+    },
+    {
+      "id": "src-kg-freellm",
+      "on": "gbt_allinone/llm/key_gateway.py L200-206",
+      "name": "key_gateway.py freellm 本机免费路由条目",
+      "url": "gbt_allinone/llm/key_gateway.py",
+      "fetched": "2026-11-26",
+      "quote": "    # 本机免费路由（C:\\EAC-own\\caps\\freellm\\router.mjs → 53610）：\n    #   OpenAI 兼容、免密；它自己按「429 立刻切 / 同组降级 / 并发对冲」轮 40 家免费源。\n    #   GBT 这侧只把它当**一条免费车道**，不重复实现它的内部策略。\n    dict(name=\"freellm\", vault=\"\", envs=[],\n         url=os.environ.get(\"GBT_FREELLM_BASE_URL\", \"http://127.0.0.1:53610/v1\"),\n         model=os.environ.get(\"GBT_FREELLM_MODEL\", \"gbt-xiaotudou-v8\"),\n         wire=\"openai\", tier=\"standard\", quota_tokens=0, weight=0.88, no_key=True),"
+    },
+    {
+      "id": "src-kg-kimi",
+      "on": "gbt_allinone/llm/key_gateway.py L224-228",
+      "name": "key_gateway.py kimi 条目（kimi+moonshot 合并一家）",
+      "url": "gbt_allinone/llm/key_gateway.py",
+      "fetched": "2026-11-26",
+      "quote": "    #    现在合并回一家（声明只有一处真相），`vaults` 支持多保险箱依次取。\n    dict(name=\"kimi\",      vaults=[\"kimi\", \"moonshot\"],\n         envs=[\"KIMI_API_KEY\", \"MOONSHOT_API_KEY\"],\n         url=\"https://api.moonshot.cn/v1\", model=\"kimi-k2-0905-preview\",\n         wire=\"openai\", tier=\"standard\", quota_tokens=0, weight=0.70),"
+    },
+    {
+      "id": "src-kg-openai",
+      "on": "gbt_allinone/llm/key_gateway.py L243-246",
+      "name": "key_gateway.py openai 条目（路由器·0 余额）",
+      "url": "gbt_allinone/llm/key_gateway.py",
+      "fetched": "2026-11-26",
+      "quote": "    dict(name=\"openai\",    vault=\"openai\",   envs=[\"OPENAI_API_KEY\"],\n         url=os.environ.get(\"OPENAI_BASE_URL\", \"https://api.openai.com/v1\"),\n         model=\"gpt-4o-mini\", wire=\"openai\", tier=\"standard\",\n         quota_tokens=0, weight=0.60),"
+    },
+    {
+      "id": "src-kg-nvidia",
+      "on": "gbt_allinone/llm/key_gateway.py L207-214",
+      "name": "key_gateway.py NVIDIA NIM 深度推理备用条目",
+      "url": "gbt_allinone/llm/key_gateway.py",
+      "fetched": "2026-11-26",
+      "quote": "    # ── 深度推理备用（NVIDIA NIM · OpenAI 兼容 · 2026-09-27 实弹确认可达）\n    #    实测读数：glm-5.3 冷启动 >240s；glm-5.3-flash 65s 可回。\n    #    ⚠️ 推理模型坑：max_tokens 太小会被 reasoning 吃光 ⇒ content 空但 HTTP 200。\n    #    故 tier=deep（只当备用，不抢主路），且由调用方保证 max_tokens>=512。\n    dict(name=\"nvidia-glm\", vault=\"\", envs=[\"NVIDIA_API_KEY\"],\n         url=\"https://integrate.api.nvidia.com/v1\", model=\"z-ai/glm-5.3\",\n         wire=\"openai\", tier=\"deep\", quota_tokens=0, weight=0.45,\n         min_max_tokens=512),"
+    },
+    {
+      "id": "src-kg-potato",
+      "on": "gbt_allinone/llm/key_gateway.py L284-288",
+      "name": "key_gateway.py potato 条目（owner_only + 长超时）",
+      "url": "gbt_allinone/llm/key_gateway.py",
+      "fetched": "2026-11-26",
+      "quote": "    dict(name=\"potato\",    vault=\"potato\", envs=[\"GBT_POTATO_API_KEY\"],\n         url=os.environ.get(\"GBT_POTATO_BASE_URL\", \"http://127.0.0.1:8111/v1\"),\n         model=_potato_model(),\n         wire=\"openai\", tier=\"local\", quota_tokens=0, weight=0.20, timeout_s=300, retries=6,\n         # 🔴 2026-10-21 甲（Owner 拍板：「自动循环用免费池，端点只留给『她要本人回答』时用」）："
+    },
+    {
+      "id": "src-kg-local",
+      "on": "gbt_allinone/llm/key_gateway.py L266-274",
+      "name": "key_gateway.py 本机车道组1（gbt-local + cliproxy）",
+      "url": "gbt_allinone/llm/key_gateway.py",
+      "fetched": "2026-11-26",
+      "quote": "    # ── 本机模型车道（组1 · 本机 Ollama，权重在本地）──────\n    dict(name=\"gbt-local\", vault=\"\", envs=[\"GBT_LOCAL_LLM_API_KEY\"],\n         url=os.environ.get(\"GBT_LOCAL_LLM_BASE_URL\", \"http://127.0.0.1:11434/v1\"),\n         model=os.environ.get(\"GBT_LOCAL_LLM_MODEL\", \"qwen3:latest\"),\n         wire=\"openai\", tier=\"standard\", quota_tokens=0, weight=0.55),\n    dict(name=\"cliproxy\", vault=\"\", envs=[\"GBT_CLIPROXY_KEY\"],\n         url=os.environ.get(\"GBT_CLIPROXY_BASE_URL\", \"http://127.0.0.1:8317/v1\"),\n         model=os.environ.get(\"GBT_CLIPROXY_MODEL\", \"gbt-potato-v8\"),\n         wire=\"openai\", tier=\"standard\", quota_tokens=0, weight=0.60),"
+    },
+    {
+      "id": "src-cl-import",
+      "on": "gbt_allinone/llm/cloud_llm.py L22-25",
+      "name": "cloud_llm.py 从 key_gateway 派生 PROVIDERS",
+      "url": "gbt_allinone/llm/cloud_llm.py",
+      "fetched": "2026-11-26",
+      "quote": "try:\n    from .key_gateway import PROVIDERS as _PROVIDERS\nexcept Exception:                                                     # noqa: BLE001\n    from gbt_allinone.llm.key_gateway import PROVIDERS as _PROVIDERS  # noqa: F401"
+    },
+    {
+      "id": "src-cl-retired",
+      "on": "gbt_allinone/llm/cloud_llm.py L27-29",
+      "name": "cloud_llm.py _RETIRED_LANES 显式退场声明",
+      "url": "gbt_allinone/llm/cloud_llm.py",
+      "fetched": "2026-11-26",
+      "quote": "# 退场车道（不进选择链，但**仍在真源里**）：\n#   gbt-local —— 主人 2026-10-08 令：本机不再承担模型（回环四条退场），不许回吊本机。\n_RETIRED_LANES = {\"gbt-local\"}"
+    },
+    {
+      "id": "src-cl-keychain",
+      "on": "gbt_allinone/llm/cloud_llm.py L31-35",
+      "name": "cloud_llm.py _KEY_CHAIN 派生规则",
+      "url": "gbt_allinone/llm/cloud_llm.py",
+      "fetched": "2026-11-26",
+      "quote": "_KEY_CHAIN = [\n    (p[\"name\"], list(p.get(\"envs\") or []), p.get(\"url\") or \"\", p.get(\"model\") or \"\")\n    for p in _PROVIDERS\n    if p.get(\"name\") not in _RETIRED_LANES and p.get(\"select\", True)\n]"
+    },
+    {
+      "id": "src-cl-vault",
+      "on": "gbt_allinone/llm/cloud_llm.py L54-66",
+      "name": "cloud_llm.py 显式点名车道走保险箱 key_for",
+      "url": "gbt_allinone/llm/cloud_llm.py",
+      "fetched": "2026-11-26",
+      "quote": "            # 🔴 2026-10-21 修（实测断点）：显式点名的车道**也要能走保险箱**。\n            #    病根：下面自动链只认 `os.environ` ⇒ dpapi 里明明有 `potato` 的钥，\n            #    选路却看不见它（`PROVIDER` 恒为空，原生车道永远选不上）。\n            #    口径：**只给\"显式点名\"这条路加保险箱**，自动链的选择口径一个字不动\n            #    （免得某天保险箱里多了别家的钥，就把默认主路悄悄换成托管模型）。\n            if not _key:\n                try:\n                    from . import key_gateway as _kg\n                except Exception:                                     # noqa: BLE001\n                    from gbt_allinone.llm import key_gateway as _kg   # type: ignore\n                try:\n                    _vk, _src = _kg.key_for(_name)"
+    },
+    {
+      "id": "src-cl-timeout",
+      "on": "gbt_allinone/llm/cloud_llm.py L1705-1714",
+      "name": "cloud_llm.py 车道超时/重试预算 + 模型粒度轮询",
+      "url": "gbt_allinone/llm/cloud_llm.py",
+      "fetched": "2026-11-26",
+      "quote": "            # 2026-10-11：车道自带**超时**与**重试预算**（Serverless 冷启动要从卷里加载 15G：\n            #   timeout_s=300 · retries=6）—— materialize() 只回写死字段，故从车道表直读。\n            _lane_spec = (_KG._BY_NAME.get(_prov) or {}) if hasattr(_KG, \"_BY_NAME\") else {}\n            _lane_timeout = max(_timeout, int(_lane_spec.get(\"timeout_s\") or 0))\n            _lane_retries = max(_max_retries, int(_lane_spec.get(\"retries\") or 0))\n            # 🔴 2026-11-10：**模型粒度轮询** —— 一条免费车道里可能挂着多个免费模型；\n            #   其中一个被上游 429（实测 `liquid/lfm-3-1.7b:free`）不等于整条车道坏了。"
+    },
+    {
+      "id": "src-mesh-c01",
+      "on": "deploy/cloud-10/mesh.json gbt-c01-llm-gateway 模块",
+      "name": "mesh.json C01 LLM 网关模块（duty/boundary）",
+      "url": "deploy/cloud-10/mesh.json",
+      "fetched": "2026-11-26",
+      "quote": "    \"duty\": \"模型接入与推理路由\",\n    \"boundary\": \"云上托管模型的权重不是我们的，平台侧内容策略仍然生效；真正无限制只能走自托管权重（03 通道）。\""
+    },
+    {
+      "id": "src-mesh-c03",
+      "on": "deploy/cloud-10/mesh.json gbt-c03-uncensored-lane 模块",
+      "name": "mesh.json C03 无审查通道模块（duty/boundary）",
+      "url": "deploy/cloud-10/mesh.json",
+      "fetched": "2026-11-26",
+      "quote": "    \"duty\": \"无审查通道（自托管权重 · 文本 + 图像）\",\n    \"boundary\": \"这条通道要有我们自己的权重与算力；未接线时读数只能是未读到，不许拿托管模型冒充无审查。图像面另要 IMAGE_ENDPOINT（把无审查图像模型包成 OpenAI 兼容的 /v1/images/generations）——集成，不是合成权重。\""
+    },
+    {
+      "id": "src-check-probe",
+      "on": "tools/codex-scripts/llm-lanes.py L268-270",
+      "name": "llm-lanes.py 探针口径（c07/vision 无探活口）",
+      "url": "tools/codex-scripts/llm-lanes.py",
+      "fetched": "2026-11-26",
+      "quote": "    if lid in (\"lane-c07-embeddings\", \"lane-vision\"):\n        return {\"state\": \"无探活口\", \"ok\": None,\n                \"detail\": \"云侧无绑定可探（真源口径=未开通）；现役 c07 用词袋 embed() 占位。\"}"
+    }
+  ],
+  "change_points": {
+    "executed": false,
+    "points": [
+      {
+        "id": "cp01",
+        "file": "gbt_allinone/llm/cloud_llm.py",
+        "line": "L54-70",
+        "what": "显式点名车道也要能走保险箱：env 无钥时补 _kg.key_for(_name)（2026-10-21 实测断点：dpapi 有 potato 钥但自动链看不见）",
+        "rollback": "删掉 key_for 补钥分支，恢复纯 os.environ 口径",
+        "executed": false
+      },
+      {
+        "id": "cp02",
+        "file": "gbt_allinone/llm/cloud_llm.py",
+        "line": "L27-29",
+        "what": "_RETIRED_LANES 显式声明退场车道（gbt-local）：不进选择链但仍在真源，回环四条不许回吊本机（主人 2026-10-08 令）",
+        "rollback": "移除 _RETIRED_LANES 并恢复 PROVIDERS 全量入链",
+        "executed": false
+      },
+      {
+        "id": "cp03",
+        "file": "gbt_allinone/llm/key_gateway.py",
+        "line": "L171-296",
+        "what": "PROVIDERS 统一口径：agnes 首位契约 + min_max_tokens=1024（思考型）；kilo 免密模型环；freellmapi url_from；potato owner_only",
+        "rollback": "回退 PROVIDERS 到旧表（如两份名单并存时代）",
+        "executed": false
+      },
+      {
+        "id": "cp04",
+        "file": "gbt_allinone/llm/key_gateway.py",
+        "line": "L284-293",
+        "what": "potato 车道 owner_only=True + timeout_s=300 + retries=6：默认不进自动选路、只许点名（防托管模型顶着主人提示词替说）",
+        "rollback": "去掉 owner_only 恢复自动兜底（不推荐：每次调用醒一次 ~$0.07 等 5 分钟）",
+        "executed": false
+      },
+      {
+        "id": "cp05",
+        "file": "~/.dsh",
+        "line": "store/key_gateway（运行态存储）",
+        "what": "密钥与车道状态从代码区迁出：_store_dir() 运行态存储，与配置分离，自检只读才成立",
+        "rollback": "回切到环境变量/代码内联密钥，删除 store 目录",
+        "executed": false
+      },
+      {
+        "id": "cp06",
+        "file": "~/.dsh",
+        "line": "dpapi 保险箱（key_gateway vault）",
+        "what": "potato/freellmapi 等显式点名专用密钥落 DPAPI 保险箱（明文只落应用数据区，库里只存摘要）",
+        "rollback": "删除保险箱条目，回落到环境变量",
+        "executed": false
+      },
+      {
+        "id": "cp07",
+        "file": "gbt_allinone/llm/cloud_llm.py",
+        "line": "L1705-1714",
+        "what": "车道自带 timeout_s/retries 直读（Serverless 冷启动 15G 加载）+ 模型粒度轮询（免费池一模型 429 ≠ 车道坏）",
+        "rollback": "改回固定超时与单模型口径",
+        "executed": false
+      },
+      {
+        "id": "cp08",
+        "file": "gbt_allinone/llm/cloud_llm.py",
+        "line": "L1549-1562",
+        "what": "显式点名优先于触手 profile 捷径：_explicit_lane 非空时跳过 _PURPOSE_ROUTING_MAP（不许把点名换到 agnes）",
+        "rollback": "恢复捷径优先（点名时也走 profile 子钥）",
+        "executed": false
+      }
+    ]
+  },
+  "lanes": [
+    {
+      "id": "lane-c01-workers-ai",
+      "name": "C01 云插件 · LLM 网关（Workers AI 托管面）",
+      "purpose": "模型接入与推理路由（gbt-c01 的 Workers AI 平台槽位）",
+      "hosting": "Workers AI（托管）",
+      "endpoint": "Workers AI 绑定（未接线）",
+      "model": "平台路由（未接线，未锁模型名）",
+      "used_by": "cloud_llm 统一密钥链（托管面）",
+      "cost": "查不到（Workers AI 平台槽位未接线，无计费读数）",
+      "cost_source": "src-mesh-c01",
+      "status": "未开通（Workers AI 槽位未接线）",
+      "points_at": "cp01, cp02",
+      "binds_with": "gbt-c01-llm-gateway",
+      "needs": {
+        "binding": "Workers AI 平台侧绑定（未接线）"
+      },
+      "evidence": []
+    },
+    {
+      "id": "lane-c01-selfhosted",
+      "name": "C01 云插件 · LLM 网关（自托管 OpenAI 兼容端点）",
+      "purpose": "自建 OpenAI 兼容端点接云（gbt-c01 的 fetch 面；接管本机四条退场后的云端位）",
+      "hosting": "自托管（Containers / 自有端点）",
+      "endpoint": "自建 OpenAI 兼容端点（部署时经 LLM_ENDPOINT 接线）",
+      "model": "现役 served id（直连时从 state/weights/ACTIVE.json 现读）",
+      "used_by": "cloud_llm 统一密钥链（自托管面）；lane-local-* 退场后的接管槽位",
+      "cost": "查不到（自托管端点按运行计费，未接线无读数）",
+      "cost_source": "src-kg-potato",
+      "status": "未开通（自托管端点未接线）",
+      "points_at": "cp07",
+      "binds_with": "gbt-c01-llm-gateway, lane-local-*",
+      "needs": {
+        "LLM_ENDPOINT": "非流式/流式接线（云端自报 llm_endpoint_wired）"
+      },
+      "evidence": []
+    },
+    {
+      "id": "lane-c03-uncensored-text",
+      "name": "C03 无审查通道（自托管权重 · 文本）",
+      "purpose": "无审查文本通道：自有权重与算力，集成不是合成",
+      "hosting": "自托管权重（Containers / 自建端点 fetch）",
+      "endpoint": "自托管权重端点（未接线）",
+      "model": "自托管权重（未接线，未锁 id）",
+      "used_by": "sec_llm（独立模型通道，不与统一链混用）",
+      "cost": "查不到（自托管权重未接线，无计费读数）",
+      "cost_source": "src-mesh-c03",
+      "status": "占位（未接线；读数只能是未读到）",
+      "boundary": "这条通道要有我们自己的权重与算力；未接线时读数只能是未读到，不许拿托管模型冒充无审查。图像面另要 IMAGE_ENDPOINT（把无审查图像模型包成 OpenAI 兼容的 /v1/images/generations）——集成，不是合成权重。",
+      "points_at": "cp04",
+      "binds_with": "gbt-c03-uncensored-lane",
+      "needs": {
+        "wired": "false（未接线）",
+        "reading": "未读到"
+      },
+      "evidence": []
+    },
+    {
+      "id": "lane-c03-uncensored-image",
+      "name": "C03 无审查通道（自托管权重 · 图像）",
+      "purpose": "无审查图像面：IMAGE_ENDPOINT 包 OpenAI 兼容 /v1/images/generations",
+      "hosting": "自托管权重（Containers / 自建端点 fetch）",
+      "endpoint": "IMAGE_ENDPOINT（未接线占位）",
+      "model": "无审查图像模型（未接线，未锁 id）",
+      "used_by": "sec_llm 图像面（image op）",
+      "cost": "查不到（IMAGE_ENDPOINT 未接线，无计费读数）",
+      "cost_source": "src-mesh-c03",
+      "status": "占位（未接线；IMAGE_ENDPOINT 未配）",
+      "points_at": "cp04",
+      "binds_with": "gbt-c03-uncensored-lane",
+      "needs": {
+        "IMAGE_ENDPOINT": "未配（占位）",
+        "wired": "false"
+      },
+      "evidence": []
+    },
+    {
+      "id": "lane-c07-embeddings",
+      "name": "C07 嵌入（云侧绑定）",
+      "purpose": "云侧 embeddings 绑定（现役 c07 用词袋 embed() 占位）",
+      "hosting": "云侧绑定（未开通）",
+      "endpoint": "云侧 embeddings 绑定（无探活口）",
+      "model": "云侧嵌入模型（未开通）",
+      "used_by": "上下文压缩（gbt-c02 变压器口径）",
+      "cost": "查不到（云侧绑定未开通，无计费读数）",
+      "cost_source": "src-check-probe",
+      "status": "未开通（云侧无绑定可探）",
+      "points_at": "cp05",
+      "binds_with": "gbt-c02-context-compact",
+      "needs": {
+        "bind": "云侧绑定未开通"
+      },
+      "evidence": []
+    },
+    {
+      "id": "lane-vision",
+      "name": "视觉车道（云侧绑定）",
+      "purpose": "视觉能力云侧绑定（触手视觉；未开通）",
+      "hosting": "云侧绑定（未开通）",
+      "endpoint": "云侧 vision 绑定（无探活口）",
+      "model": "vision 子 profile / 云侧视觉模型（未开通）",
+      "used_by": "触手视觉（gbt-vision）；_PURPOSE_ROUTING_MAP['vision']=vision_agnes",
+      "cost": "查不到（云侧绑定未开通，无计费读数）",
+      "cost_source": "src-check-probe",
+      "status": "未开通（云侧无绑定可探）",
+      "points_at": "cp05",
+      "binds_with": "gbt-vision 触手",
+      "needs": {
+        "bind": "云侧绑定未开通"
+      },
+      "evidence": []
+    },
+    {
+      "id": "lane-gw-agnes",
+      "name": "网关 · agnes 主路",
+      "purpose": "Owner 指定主路（tier=primary weight=1.00，首位保留契约 2026-09-19）",
+      "hosting": "agnes-ai 云 API（OpenAI 兼容）",
+      "endpoint": "https://apihub.agnes-ai.com/v1",
+      "model": "agnes-2.5-flash（思考型，min_max_tokens=1024）",
+      "used_by": "cloud_llm._KEY_CHAIN 首位；触手子 profile（neural/vision/devour/omni）",
+      "cost": "按 token 计费（agnes-ai 官方价目；2026-10-04 实测思考型需 min_max_tokens≥1024）",
+      "cost_source": "src-kg-providers",
+      "status": "已通（2026-10-04 实测在册）",
+      "points_at": "cp01, cp03",
+      "binds_with": "gbt-c01-llm-gateway",
+      "needs": {
+        "key": "AGNES_API_KEY（vault=agnes 保险箱）",
+        "wire": "openai"
+      },
+      "evidence": [
+        {
+          "ok": true,
+          "kind": "key_gateway.py L173-175 注释实测（2026-10-04：max_tokens=512 时 token 全烧在 reasoning_content、content 空；给下限 1024）",
+          "url": "gbt_allinone/llm/key_gateway.py",
+          "at": "2026-10-04"
+        }
+      ]
+    },
+    {
+      "id": "lane-gw-deepseek",
+      "name": "网关 · deepseek",
+      "purpose": "主路第二（tier=primary weight=0.95）",
+      "hosting": "DeepSeek 云 API（OpenAI 兼容）",
+      "endpoint": "https://api.deepseek.com/v1",
+      "model": "deepseek-flash",
+      "used_by": "cloud_llm._KEY_CHAIN",
+      "cost": "按 token 计费（DeepSeek 官方价目；声明 tier=primary weight=0.95）",
+      "cost_source": "src-kg-providers",
+      "status": "未开通（无实测出字记录）",
+      "points_at": "cp03",
+      "binds_with": "gbt-c01-llm-gateway",
+      "needs": {
+        "key": "DEEPSEEK_API_KEY",
+        "wire": "openai"
+      },
+      "evidence": []
+    },
+    {
+      "id": "lane-gw-kimi",
+      "name": "网关 · kimi（合并 moonshot）",
+      "purpose": "标准备用（weight=0.70；kimi 与 moonshot 是一家，vaults 依次取）",
+      "hosting": "Moonshot 云 API（OpenAI 兼容）",
+      "endpoint": "https://api.moonshot.cn/v1",
+      "model": "kimi-k2-0905-preview",
+      "used_by": "cloud_llm._KEY_CHAIN",
+      "cost": "按 token 计费（Moonshot 官方价目；kimi+moonshot 合并一家）",
+      "cost_source": "src-kg-kimi",
+      "status": "未开通（无实测出字记录）",
+      "points_at": "cp03",
+      "binds_with": "gbt-c01-llm-gateway",
+      "needs": {
+        "key": "KIMI_API_KEY / MOONSHOT_API_KEY",
+        "wire": "openai"
+      },
+      "evidence": []
+    },
+    {
+      "id": "lane-gw-nvidia-glm",
+      "name": "网关 · nvidia-glm（深度推理备用）",
+      "purpose": "深度推理备用（tier=deep weight=0.45，不抢主路）",
+      "hosting": "NVIDIA NIM 云 API（OpenAI 兼容）",
+      "endpoint": "https://integrate.api.nvidia.com/v1",
+      "model": "z-ai/glm-5.3（冷启动 >240s）",
+      "used_by": "cloud_llm._KEY_CHAIN（备用链）",
+      "cost": "按 token 计费（NVIDIA NIM 价目；2026-09-27 实弹确认可达）",
+      "cost_source": "src-kg-nvidia",
+      "status": "已通（2026-09-27 实弹确认可达）",
+      "points_at": "cp03",
+      "binds_with": "gbt-c01-llm-gateway",
+      "needs": {
+        "key": "NVIDIA_API_KEY",
+        "wire": "openai",
+        "min_max_tokens": "512"
+      },
+      "evidence": [
+        {
+          "ok": true,
+          "kind": "key_gateway.py L207-208 注释实测（2026-09-27 实弹确认可达：glm-5.3 冷启动 >240s）",
+          "url": "gbt_allinone/llm/key_gateway.py",
+          "at": "2026-09-27"
+        }
+      ]
+    },
+    {
+      "id": "lane-gw-nvidia-flash",
+      "name": "网关 · nvidia-flash（深度推理备用）",
+      "purpose": "深度推理备用（tier=deep weight=0.50，不抢主路）",
+      "hosting": "NVIDIA NIM 云 API（OpenAI 兼容）",
+      "endpoint": "https://integrate.api.nvidia.com/v1",
+      "model": "z-ai/glm-5.3-flash（65s 可回）",
+      "used_by": "cloud_llm._KEY_CHAIN（备用链）",
+      "cost": "按 token 计费（NVIDIA NIM 价目；2026-09-27 实弹确认 65s 可回）",
+      "cost_source": "src-kg-nvidia",
+      "status": "已通（2026-09-27 实弹确认可达）",
+      "points_at": "cp03",
+      "binds_with": "gbt-c01-llm-gateway",
+      "needs": {
+        "key": "NVIDIA_API_KEY",
+        "wire": "openai",
+        "min_max_tokens": "512"
+      },
+      "evidence": [
+        {
+          "ok": true,
+          "kind": "key_gateway.py L208 注释实测（2026-09-27 实弹确认可达：glm-5.3-flash 65s 可回）",
+          "url": "gbt_allinone/llm/key_gateway.py",
+          "at": "2026-09-27"
+        }
+      ]
+    },
+    {
+      "id": "lane-gw-openai-teamorouter",
+      "name": "网关 · openai（路由器 · 0 余额）",
+      "purpose": "标准备用（weight=0.60；OPENAI_BASE_URL 实为 api.teamorouter.com 路由器）",
+      "hosting": "第三方路由器云 API（OpenAI 兼容）",
+      "endpoint": "https://api.openai.com/v1（环境 OPENAI_BASE_URL 实为 api.teamorouter.com/v1 路由器，44 模型）",
+      "model": "gpt-4o-mini（声明名对该地址已过期，故意不改名）",
+      "used_by": "cloud_llm._KEY_CHAIN",
+      "cost": "查不到（账号 0 余额：2026-09-28 实测 gpt-5.4-mini / glm-5.3-flash-free / deepseek-flash-free 一律回「钱包余额不足」；充上余额后通道自己活过来）",
+      "cost_source": "src-kg-openai",
+      "status": "未开通（账号 0 余额，2026-09-28 实测）",
+      "points_at": "cp03",
+      "binds_with": "gbt-c01-llm-gateway",
+      "needs": {
+        "key": "OPENAI_API_KEY",
+        "wire": "openai",
+        "router": "api.teamorouter.com（不服务 gpt-4o-mini，400）"
+      },
+      "evidence": []
+    },
+    {
+      "id": "lane-gw-anthropic",
+      "name": "网关 · anthropic",
+      "purpose": "标准备用（tier=standard weight=0.62）",
+      "hosting": "Anthropic 云 API",
+      "endpoint": "https://api.anthropic.com",
+      "model": "claude-sonnet-4-20250514",
+      "used_by": "cloud_llm._KEY_CHAIN",
+      "cost": "按 token 计费（Anthropic 官方价目；声明 tier=standard weight=0.62）",
+      "cost_source": "src-kg-providers",
+      "status": "未开通（无实测出字记录）",
+      "points_at": "cp03",
+      "binds_with": "gbt-c01-llm-gateway",
+      "needs": {
+        "key": "ANTHROPIC_API_KEY",
+        "wire": "anthropic"
+      },
+      "evidence": []
+    },
+    {
+      "id": "lane-gw-gemini",
+      "name": "网关 · gemini",
+      "purpose": "标准备用（tier=standard weight=0.62）",
+      "hosting": "Google 云 API",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta",
+      "model": "gemini-2.0-flash",
+      "used_by": "cloud_llm._KEY_CHAIN",
+      "cost": "按 token 计费（Google 官方价目；声明 tier=standard weight=0.62）",
+      "cost_source": "src-kg-providers",
+      "status": "未开通（无实测出字记录）",
+      "points_at": "cp03",
+      "binds_with": "gbt-c01-llm-gateway",
+      "needs": {
+        "key": "GEMINI_API_KEY",
+        "wire": "gemini"
+      },
+      "evidence": []
+    },
+    {
+      "id": "lane-gw-custom",
+      "name": "网关 · custom（GBT_LLM 自定义）",
+      "purpose": "标准备用（weight=0.58；GBT_LLM_API_KEY 自定义端点）",
+      "hosting": "自定义云 API（OpenAI 兼容）",
+      "endpoint": "GBT_LLM_BASE_URL（环境变量，未配时为空）",
+      "model": "GBT_LLM_MODEL（环境变量）",
+      "used_by": "cloud_llm._KEY_CHAIN",
+      "cost": "查不到（GBT_LLM_API_KEY 自定义端点，无固定价目）",
+      "cost_source": "src-kg-providers",
+      "status": "未开通（无实测出字记录）",
+      "points_at": "cp03",
+      "binds_with": "gbt-c01-llm-gateway",
+      "needs": {
+        "key": "GBT_LLM_API_KEY",
+        "wire": "openai"
+      },
+      "evidence": []
+    },
+    {
+      "id": "lane-local-gbt-local",
+      "name": "本机退场 · gbt-local（Ollama）",
+      "purpose": "本机 Ollama 车道，2026-10-08 主人令退场",
+      "hosting": "本机回环（退场）",
+      "endpoint": "http://127.0.0.1:11434/v1",
+      "model": "qwen3:latest",
+      "used_by": "已退场（不进 _KEY_CHAIN：_RETIRED_LANES）",
+      "cost": "无平台账（本机回环端点，电费自理）",
+      "cost_source": "—",
+      "status": "退场（2026-10-08 主人令：本机不再承担模型，不许回吊本机）",
+      "retire": {
+        "回环端点": "http://127.0.0.1:11434/v1",
+        "链上位次": "key_gateway PROVIDERS 组1（gbt-local · tier=standard weight=0.55）",
+        "接管云槽位": "lane-c01-selfhosted（自托管 OpenAI 兼容端点）",
+        "怎么回滚": "从 _RETIRED_LANES 移除 gbt-local 并恢复 PROVIDERS 选择位；回滚=代码改动+重启，见 change_points cp02"
+      },
+      "points_at": "cp02, cp03",
+      "binds_with": "lane-c01-selfhosted",
+      "needs": {
+        "tier": "local（退场）"
+      },
+      "evidence": [
+        {
+          "kind": "声明：回环端点停用（2026-10-08 主人令，见 _RETIRED_LANES）",
+          "at": "2026-10-08"
+        }
+      ]
+    },
+    {
+      "id": "lane-local-freellmapi",
+      "name": "本机退场 · freellmapi",
+      "purpose": "本机 freellmapi 通道，2026-10-08 主人令退场",
+      "hosting": "本机回环（退场）",
+      "endpoint": "http://127.0.0.1:31415/v1",
+      "model": "freellmapi 通道（url_from 现读）",
+      "used_by": "已退场（不进 _KEY_CHAIN）",
+      "cost": "无平台账（本机回环端点，电费自理）",
+      "cost_source": "—",
+      "status": "退场（2026-10-08 主人令：本机不再承担模型，回环四条退场）",
+      "retire": {
+        "回环端点": "http://127.0.0.1:31415/v1",
+        "链上位次": "key_gateway PROVIDERS（freellmapi · weight=0.55）",
+        "接管云槽位": "lane-c01-selfhosted（自托管 OpenAI 兼容端点）",
+        "怎么回滚": "恢复 PROVIDERS 中 freellmapi 通道；见 change_points cp03"
+      },
+      "points_at": "cp02, cp03",
+      "binds_with": "lane-c01-selfhosted",
+      "needs": {
+        "tier": "standard（退场）"
+      },
+      "evidence": [
+        {
+          "kind": "声明：回环端点停用（2026-10-08 主人令）",
+          "at": "2026-10-08"
+        }
+      ]
+    },
+    {
+      "id": "lane-local-cliproxy",
+      "name": "本机退场 · cliproxy",
+      "purpose": "本机 CLIProxyAPI 统一模型路由，2026-10-08 主人令退场",
+      "hosting": "本机回环（退场）",
+      "endpoint": "http://127.0.0.1:8317/v1",
+      "model": "gbt-potato-v8（统一模型路由默认）",
+      "used_by": "已退场（不进 _KEY_CHAIN）",
+      "cost": "无平台账（本机回环端点，电费自理）",
+      "cost_source": "—",
+      "status": "退场（2026-10-08 主人令：本机不再承担模型，回环四条退场）",
+      "retire": {
+        "回环端点": "http://127.0.0.1:8317/v1",
+        "链上位次": "key_gateway PROVIDERS（cliproxy · weight=0.60）",
+        "接管云槽位": "lane-c01-selfhosted（自托管 OpenAI 兼容端点）",
+        "怎么回滚": "恢复 PROVIDERS 中 cliproxy 通道；见 change_points cp03"
+      },
+      "points_at": "cp02, cp03",
+      "binds_with": "lane-c01-selfhosted",
+      "needs": {
+        "tier": "standard（退场）"
+      },
+      "evidence": [
+        {
+          "kind": "声明：回环端点停用（2026-10-08 主人令）",
+          "at": "2026-10-08"
+        }
+      ]
+    },
+    {
+      "id": "lane-local-potato",
+      "name": "本机退场 · potato（付费自家端点）",
+      "purpose": "本机原生端点（Serverless 冷启动 ~300s），2026-10-08 主人令退场；只许「点名」走",
+      "hosting": "本机回环（退场）",
+      "endpoint": "http://127.0.0.1:8111/v1",
+      "model": "_potato_model()（按地址决定；直连时从 state/weights/ACTIVE.json 现读）",
+      "used_by": "已退场（owner_only：默认不进自动选路，只走 plan(prefer=\"potato\") / GBT_LLM_PROVIDER=potato / params.provider=\"potato\"）",
+      "cost": "无平台账（本机回环端点，电费自理）",
+      "cost_source": "—",
+      "status": "退场（2026-10-08 主人令：本机不再承担模型，回环四条退场）",
+      "retire": {
+        "回环端点": "http://127.0.0.1:8111/v1",
+        "链上位次": "key_gateway PROVIDERS 末尾（potato · tier=local weight=0.20 owner_only=True）",
+        "接管云槽位": "lane-c01-selfhosted（自托管 OpenAI 兼容端点）",
+        "怎么回滚": "去掉 owner_only 恢复自动兜底（不推荐：每次调用叫醒一次 ~$0.07 且要等 5 分钟）；见 change_points cp04"
+      },
+      "points_at": "cp02, cp03, cp04",
+      "binds_with": "lane-c01-selfhosted",
+      "needs": {
+        "tier": "local（退场）",
+        "timeout_s": "300",
+        "retries": "6"
+      },
+      "evidence": [
+        {
+          "kind": "声明：回环端点停用（2026-10-08 主人令）",
+          "at": "2026-10-08"
+        }
+      ]
+    }
+  ]
+}

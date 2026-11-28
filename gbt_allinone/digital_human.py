@@ -97,6 +97,99 @@ def _engine() -> dict:
     }
 
 
+# ── 第二引擎：wav2lip-onnx（本地 onnx CPU，零权重下载、零账号）───────────────
+# 主人 2026-11-28 令：对等 SadTalker，再接一条更轻的纯 CPU 对口型链路。
+# 已实测跑通（钢印 ep1-lipsync-local-onnx-free-chain / GBT-SEAL-00378）。
+# 三个坑全在这层规避，调用方不用知道：
+#   ① 模型 mel batch 维固定=1 ⇒ wav2lip_batch_size 恒 1；
+#   ② checkpoint 路径必须反斜杠精确串才命中 img_size=256（正斜杠→96 会报维度错）；
+#   ③ 中文路径经子进程 GBK 变乱码 ⇒ 素材复制到纯英文临时目录 + PYTHONUTF8=1。
+W2L_DIR = ROOT / 'external' / 'wav2lip-onnx-256'
+W2L_CKPT = 'checkpoints\\wav2lip_256.onnx'
+W2L_SCRIPT = W2L_DIR / 'inference_onnxModel.py'
+
+
+def _w2l_engine() -> dict:
+    onnx_ok = False
+    try:
+        import onnxruntime  # noqa: F401
+        onnx_ok = True
+    except Exception:                                                  # noqa: BLE001
+        pass
+    model = W2L_DIR / 'checkpoints' / 'wav2lip_256.onnx'
+    det = W2L_DIR / 'insightface_func' / 'models' / 'antelope' / 'scrfd_2.5g_bnkps.onnx'
+    return {'name': 'wav2lip-onnx', 'onnxruntime': onnx_ok,
+            'model': str(model), 'model_ok': model.is_file() and model.stat().st_size > 1024,
+            'detector': str(det), 'detector_ok': det.is_file(),
+            'script': str(W2L_SCRIPT), 'script_ok': W2L_SCRIPT.is_file(),
+            'ready': onnx_ok and model.is_file() and model.stat().st_size > 1024
+                     and det.is_file() and W2L_SCRIPT.is_file(),
+            'cpu_only': True, 'note': '纯本地 CPU 推理，零 token/零算力钱/零外部 API'}
+
+
+def _w2l_run_job(spec: dict) -> dict:
+    """同步跑一条 wav2lip 对口型（小样秒级；批量用后台 job 由 op_render 包 task_id）。
+    返回 {ok, out, secs, spec, why}。"""
+    import shutil
+    import subprocess
+    import tempfile
+    e = _w2l_engine()
+    if not e['ready']:
+        return {'ok': False, 'why': 'wav2lip 引擎缺件', 'engine': e}
+    face, audio, out = spec.get('face') or '', spec.get('audio') or '', spec.get('out') or ''
+    for p, tag in ((face, 'face'), (audio, 'audio')):
+        if not p or not Path(p).is_file():
+            return {'ok': False, 'why': '%s 不存在：%s' % (tag, p)}
+    if not out:
+        return {'ok': False, 'why': '缺 out 路径'}
+    tmp = Path(tempfile.mkdtemp(prefix='gbt_w2l_'))
+    try:
+        # 坑③：素材复制到纯英文临时目录
+        f_ext = Path(face).suffix or '.mp4'
+        a_ext = Path(audio).suffix or '.wav'
+        shutil.copy2(face, tmp / ('face' + f_ext))
+        shutil.copy2(audio, tmp / ('audio' + a_ext))
+        env = dict(os.environ)
+        env['PYTHONUTF8'] = '1'
+        cmd = [sys.executable, str(W2L_SCRIPT),
+               '--checkpoint_path', W2L_CKPT,                     # 坑②：反斜杠精确串
+               '--face', str(tmp / ('face' + f_ext)),
+               '--audio', str(tmp / ('audio' + a_ext)),
+               '--outfile', str(tmp / 'out.mp4'),
+               '--static', 'False', '--face_det_batch_size', '8',
+               '--wav2lip_batch_size', '1']                        # 坑①：恒 1
+        flags = 0x08000000 if os.name == 'nt' else 0             # CREATE_NO_WINDOW
+        t0 = time.time()
+        p = subprocess.run(cmd, cwd=str(W2L_DIR), env=env, capture_output=True,
+                           creationflags=flags, timeout=int(spec.get('timeout') or 1800))
+        secs = round(time.time() - t0, 1)
+        log = ((p.stdout or b'') + (p.stderr or b'')).decode('utf-8', 'replace')
+        made = tmp / 'out.mp4'
+        ok = p.returncode == 0 and made.is_file() and made.stat().st_size > 1024
+        if not ok:
+            return {'ok': False, 'why': 'returncode=%s · %s' % (p.returncode, log.strip().splitlines()[-3:]),
+                    'secs': secs}
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(made, out)
+        # 规格回读（ffprobe 在 PATH 才有；拿不到不假报）
+        spec_out = {}
+        try:
+            import json as _j
+            r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                                '-show_entries', 'stream=width,height,r_frame_rate,nb_frames',
+                                '-show_entries', 'format=duration,size', '-of', 'json', str(out)],
+                               capture_output=True, creationflags=flags, timeout=30)
+            spec_out = _j.loads((r.stdout or b'{}').decode('utf-8', 'replace'))
+        except Exception:                                            # noqa: BLE001
+            pass
+        return {'ok': True, 'out': str(out), 'secs': secs, 'bytes': Path(out).stat().st_size,
+                'probe': spec_out, 'engine': 'wav2lip-onnx'}
+    except Exception as e:                                           # noqa: BLE001
+        return {'ok': False, 'why': '%s: %s' % (type(e).__name__, str(e)[:200])}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def _run_job(tid: str, spec: dict) -> None:
     out = Path(spec['out'])
     cmd = [str(_py()), str(ROOT / 'tools' / 'digihuman' / 'talk-photo.py'),
@@ -146,15 +239,19 @@ def op_status(**_kw) -> dict:
     with _LOCK:
         live = len([t for t in _TASKS.values() if t.get('status') in ('queued', 'running')])
     return {'ok': True, 'cap': 'digital_human', 'op': 'status', 'engine': e,
+            'engines': {'sadtalker': e, 'wav2lip': _w2l_engine()},
             'live_tasks': live, 'recent_jobs': recent, 'socket': op_socket(action='status'),
             'outdir': str(OUTDIR), 'ledger': str(JOBS),
-            'note': '本机 CPU 出片按 ~13.6 s/帧 计（14.8s 配音≈80 分钟）；远端 GPU 通常 1~2 分钟。'}
+            'note': '双引擎：sadtalker(图+音, 本机~13.6s/帧) / wav2lip(视频+音, onnx CPU 本地免费, 零权重下载)。'}
 
 
 def op_capabilities(**_kw) -> dict:
     return {'ok': True, 'cap': 'digital_human', 'op': 'capabilities',
             'ops': ['status', 'capabilities', 'probe', 'render', 'task', 'jobs', 'socket'],
-            'what': '一张照片 + 一段配音 ⇒ 带头部动作与口型同步的说话视频（SadTalker，本地权重）',
+            'what': '双引擎对口型：sadtalker(一张照片+配音⇒头部动作+口型) / wav2lip(含脸视频+配音⇒精准口型, onnx CPU 本地免费)',
+            'engines': {
+                'sadtalker': '照片驱动、带头部动作；本机 CPU ~13.6s/帧，需 SadTalker 权重',
+                'wav2lip': 'wav2lip_256.onnx 本地 CPU 推理，零 token/零算力钱/零外部 API；吃视频+音频；输出 480x832@16fps；小样秒级'},
             'limits': [
                 '取景决定画质上限：脸在画面里越小，口型越看不清 —— 传头肩景（如 outputs/ref/face-tight.png）',
                 '本机纯 CPU：~13.6 s/帧；要快就把本能力放远端跑，见 socket',
@@ -165,7 +262,16 @@ def op_capabilities(**_kw) -> dict:
             'write_roots': [str(w) for w in WRITE_ROOTS]}
 
 
-def op_probe(**_kw) -> dict:
+def op_probe(engine: str = 'sadtalker', **_kw) -> dict:
+    if engine == 'wav2lip':
+        w = _w2l_engine()
+        miss = ([] if w['onnxruntime'] else ['onnxruntime']) + \
+               ([] if w['model_ok'] else ['wav2lip_256.onnx']) + \
+               ([] if w['detector_ok'] else ['scrfd detector']) + \
+               ([] if w['script_ok'] else ['inference_onnxModel.py'])
+        return {'ok': w['ready'], 'cap': 'digital_human', 'op': 'probe', 'engine': engine,
+                'wav2lip': w, 'missing': miss, 'can_render_now': w['ready'],
+                'why': None if w['ready'] else '缺件：' + '、'.join(miss)}
     e = _engine()
     miss = []
     if not e['venv_ok']:
@@ -182,7 +288,23 @@ def op_probe(**_kw) -> dict:
 
 def op_render(image: str = '', audio: str = '', out: str = '', size: int = 256,
               preprocess: str = 'full', no_still: bool = False, timeout: int = 14400,
-              enhancer: str = '', **_kw) -> dict:
+              enhancer: str = '', engine: str = 'sadtalker', face: str = '', **_kw) -> dict:
+    if engine == 'wav2lip':
+        # wav2lip 吃「视频 + 音频」（不是照片），face 参数优先，缺省回退 image
+        src = face or image
+        if not src or not audio:
+            return {'ok': False, 'cap': 'digital_human', 'op': 'render', 'engine': engine,
+                    'why': 'wav2lip 需要 face(含脸视频/图) 与 audio'}
+        if not out:
+            OUTDIR.mkdir(parents=True, exist_ok=True)
+            out = str(OUTDIR / ('w2l-%s.mp4' % time.strftime('%Y%m%d-%H%M%S')))
+        if not _allowed(Path(out)):
+            return {'ok': False, 'cap': 'digital_human', 'op': 'render', 'engine': engine,
+                    'why': 'out 超出写面白名单', 'write_roots': [str(w) for w in WRITE_ROOTS]}
+        r = _w2l_run_job({'face': src, 'audio': audio, 'out': out, 'timeout': timeout})
+        r['cap'] = 'digital_human'
+        r['op'] = 'render'
+        return r
     e = _engine()
     if not e['ready']:
         return {'ok': False, 'cap': 'digital_human', 'op': 'render',

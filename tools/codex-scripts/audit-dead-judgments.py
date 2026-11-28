@@ -122,11 +122,9 @@ KNOWN = {
     ("tools/codex-scripts/mock-vllm-endpoint.py", 161, "A/and False"):
         "**假端点**报告里的**故意死分支**（`… if False else '见 selftest'`）—— 用来避免真发那记 404 请求。"
         "属 mock 的写法，不是判据。",
-    # ── 2026-10-29 新登记两条（逐条读过源码，不是为消红而登记）──
-    ("gbt_allinone/api.py", 2833, "C/永不执行"):
-        "**有意的断电开关**，不是死代码：源码注释写着『2026-10-15 回滚（账 #532）："
-        "AI 路径无权动用主人总控（实测 denied；总控在 04:28 由别处消耗）；**代码保留但永不生效**，"
-        "主人日后要放开只需改回此行』。⇒ `if False` 是那行注释的实现，属『已读并接受』。",
+    # ── api.py 的 `if False` 断电开关 2026-11-27 起改走下方 KNOWN_ANCHOR（内容锚点
+    #    「账 #532」）—— 原按行号登记（2833 / 3364 / 3369）会因上游插入反复假红/假绿，
+    #    行号不是身份、稳定语义标记才是。理由见 KNOWN_ANCHOR 条目。
     ("gbt_allinone/tools/edit_core.py", 843, "B/判据是常量"):
         "**记录失败的惯用法**，测试自己都写明『`chk(name, False, why)` 是记录失败的惯用法，"
         "不在恒真之列』：分支是 `if not tpl:`（模板不在盘），此时**必须**记一条红，"
@@ -142,6 +140,41 @@ KNOWN = {
     #   `merge-4k-rig.py:40` 的 `or True` → 删掉被中和的合取项（行为不变），并把"那条校验没实现"写进注释
     #   `scan_engine.py:380` 的 `if name_traps or True:` → 去条件、保留无条件块（行为不变）
 }
+
+
+# ── 2026-11-27 根治「硬编码行号假红/假绿」────────────────────────────────
+# 背景：上面 KNOWN 用 (文件, 行号, 规则) 做键，任何上游插入让行号漂移（api.py 那条
+#   3364→3369），同一段代码就从「已豁免」变「未豁免」的假红；反过来若别的代码恰好
+#   挪到那个行号还会假绿。**行号不是身份，源码里的稳定语义标记才是**。
+# 这里给带明确语义标记的条目加**内容锚点**豁免：键 (文件, 规则) → (锚点子串, why)。
+# 匹配时读 hit 所在行（及紧邻注释行），含锚点子串才算豁免；行号变了照样认。
+# 负控由 test_dead_judgments 守：同文件同规则但**不含锚点**的假 hit 必须不被豁免。
+KNOWN_ANCHOR = {
+    ("gbt_allinone/api.py", "C/永不执行"): (
+        "账 #532",
+        "**有意的断电开关**，不是死代码：该 `if False` 行注释带稳定标记『账 #532』"
+        "（2026-10-15 回滚：AI 路径无权动用主人总控，代码保留但永不生效）。"
+        "按**内容锚点**豁免而非行号——上游插入导致行号漂移时不再假红/假绿。",
+    ),
+}
+
+
+def _anchor_key(h: dict) -> bool:
+    """hit 是否命中内容锚点豁免（读 hit 行及其上 2 行注释，含锚点子串才算）。"""
+    key = (h.get("file"), h.get("rule"))
+    spec = KNOWN_ANCHOR.get(key)
+    if not spec:
+        return False
+    anchor, _why = spec
+    try:
+        p = ROOT / str(h.get("file"))
+        lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+        ln = int(h.get("line") or 0)
+        lo, hi = max(0, ln - 3), min(len(lines), ln)   # 行号是 1-based；含上面 2 行注释
+        window = "\n".join(lines[lo:hi])
+        return anchor in window
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def scan_file(path: Path) -> tuple:
@@ -307,13 +340,23 @@ def main(argv=None) -> int:
             hits += h
             if bad:
                 unread.append(bad)
-    exempt = [h for h in hits if (h["file"], h["line"], h["rule"]) in KNOWN]
-    live = [h for h in hits if (h["file"], h["line"], h["rule"]) not in KNOWN]
-    known_open = [h for h in exempt
-                  if "已知弱项" in KNOWN.get((h["file"], h["line"], h["rule"]), "")]
+    def _why_for(h: dict) -> str:
+        """豁免理由：先精确行号表，再内容锚点表。两表都没有就不是豁免。"""
+        exact = KNOWN.get((h["file"], h["line"], h["rule"]))
+        if exact:
+            return exact
+        spec = KNOWN_ANCHOR.get((h["file"], h["rule"]))
+        if spec and _anchor_key(h):
+            return spec[1]
+        return ""
+
+    _whys = {id(h): _why_for(h) for h in hits}
+    exempt = [h for h in hits if _whys[id(h)]]
+    live = [h for h in hits if not _whys[id(h)]]
+    known_open = [h for h in exempt if "已知弱项" in _whys[id(h)]]
     rep = {"ok": True, "readonly": True, "files": files, "hits": live, "count": len(live),
            "exempt": [{"file": h["file"], "line": h["line"], "rule": h["rule"],
-                       "why": KNOWN[(h["file"], h["line"], h["rule"])]} for h in exempt],
+                       "why": _whys[id(h)]} for h in exempt],
            "known_open_count": len(known_open),
            "unreadable": unread, "skipped_dirs": sorted(SKIP_DIRS), "roots": roots,
            "note": ("走 AST，不做文本匹配（文本匹配在本会话误报过四次）。"

@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0.0",
+  "compatibility_entry": true,
+  "note": "此文件仅保留旧路径兼容性；真正索引已迁移至 xml/iconpark-index.json，后续引用请使用新路径。",
+  "migrated_to": "xml/iconpark-index.json"
+}

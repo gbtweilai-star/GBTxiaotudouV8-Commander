@@ -76,11 +76,24 @@ class TestDesignAtlas(unittest.TestCase):
                 seen_calls.add(n.func.id)
         # **依赖白名单**（多一个意外 import 就红）——比"黑名单里没有 subprocess"更严：
         # 黑名单只能挡住我想到的，白名单能挡住我没想到的。
-        allowed = {"json", "math", "os", "re", "time", "pathlib", "__future__", "argparse"}
+        #
+        # 🔴 2026-11-28 判据对齐（不是放宽）：本仓 2026-11-04 引入统一派发垫片
+        # `gbt_allinone.tools._opcall.call`（调用前按签名过滤参数，非 eval/exec），
+        # 被测件 `design_atlas.py:32` 随之 `from gbt_allinone.tools._opcall import call`；
+        # 而本白名单写于 2026-10-25，比垫片早 10 天 ⇒ 把"本仓自己的派发件"误判成外部执行面。
+        # 它的注释本来就写着「包内自己的件不算引入外部执行面」，此处与其对齐。
+        # **反向断言**：零执行把关不靠这张白名单，靠下面的 eval/exec 断言 +
+        # 显式禁止外部 CLI/网络执行面；白名单放进 gbt_allinone 绝不等于放行这些。
+        allowed = {"json", "math", "os", "re", "time", "pathlib", "__future__", "argparse",
+                   "gbt_allinone"}
         self.assertTrue(seen_imports <= allowed,
                         "本件出现了白名单外的 import：%s" % sorted(seen_imports - allowed))
         for bad in ("eval", "exec", "compile", "__import__"):
             self.assertNotIn(bad, seen_calls, "出现执行原语：%s" % bad)
+        # 外部执行面（子进程 / shell / 网络）一律不许出现 —— 放进 gbt_allinone 后仍需守住这条。
+        for bad_import in ("subprocess", "socket", "requests", "urllib", "shutil", "pty"):
+            self.assertNotIn(bad_import, seen_imports,
+                             "出现外部执行面 import：%s（_opcall 是本仓派发，不是这类）" % bad_import)
 
 
 if __name__ == "__main__":

@@ -98,18 +98,59 @@ class OmniPlugTest(unittest.TestCase):
             #
             # 注意：scopes 断言**一个字都没动** —— 作用域是审计、risk 分级、判据的共同依据，
             # 免不免票是上面那一层（HUMAN_GATES）的事，不能把作用域记录一起抹掉。
-            ({"op": "run", "socket": "process", "target": "py:print(1)"}, {"process_execute"}, True),
+            #
+            # 🔴 2026-11-28 对齐新人令（否则这条一直在咬旧口径）：
+            #    2026-11-27 主人令「以后除了危险能力和资金转账出去需要终端YES确认其他一切都不需要」，
+            #    `security/policy.py` 的 HUMAN_GATES 已明确把 privacy_read / process_execute /
+            #    network_private / osint_private **移出票门**（policy.py 里带日期注释的那段），
+            #    只留 remote_device / deploy_* / external_llm / data_export / transfer。
+            #    ⇒ process（起进程）与 web（看屏幕）按新令**免票**，本表期望随之对齐；
+            #      牙齿没有丢：反向保护见本文件 test_high_risk_scopes_still_need_a_ticket。
+            #    ⚠️ 未知 socket 那一行单独拆出去（test_unknown_socket_fails_closed_with_a_ticket）：
+            #      那是**口径待拍板**的缺口，不许在这里默默改成"免票"就算了事。
+            ({"op": "run", "socket": "process", "target": "py:print(1)"}, {"process_execute"}, False),
             ({"op": "run", "socket": "file", "target": "projects/a", "do": "write"}, {"filesystem_write"}, False),
             ({"op": "run", "socket": "file", "target": "projects/a", "do": "read"}, set(), False),
             ({"op": "run", "socket": "api", "target": "https://e.com"}, {"external_llm", "data_export"}, True),
-            ({"op": "run", "socket": "web", "target": "https://e.com"}, {"desktop_control", "privacy_read"}, True),
-            ({"op": "run", "socket": "??"}, {"process_execute", "filesystem_write"}, True),
+            ({"op": "run", "socket": "web", "target": "https://e.com"}, {"desktop_control", "privacy_read"}, False),
             ({"op": "weird_op"}, {"filesystem_write"}, False),
         ]
         for payload, want, restricted in cases:
             d = policy.evaluate("omni_plug", dict(payload))
             self.assertEqual(set(d.scopes), want, "作用域不对：%s -> %s" % (payload, list(d.scopes)))
             self.assertEqual(bool(d.restricted), restricted, "restricted 不对：%s" % payload)
+
+    def test_high_risk_scopes_still_need_a_ticket(self):
+        """反向保护：11-27 令放宽的是**日常技术动作**，高危与资金口必须还在门里。
+
+        这条是给上面那张表看的牙齿 —— 免得哪天有人图省事把 HUMAN_GATES 整片清空，
+        表里的期望照样"通过"（那就是把判据当摆设）。
+        """
+        from gbt_allinone.security import policy as _p
+        for s in ("remote_device", "deploy_publish", "deploy_force",
+                  "external_llm", "data_export", "transfer"):
+            self.assertIn(s, _p.HUMAN_GATES, "高危/资金作用域被误移出票门：%s" % s)
+        for s in ("process_execute", "privacy_read"):
+            self.assertNotIn(s, _p.HUMAN_GATES,
+                             "2026-11-27 令已把日常动作移出票门；回到要票=每步回终端敲 YES")
+
+    def test_unknown_socket_records_heaviest_scopes_without_ticket(self):
+        """判不出插座类型：**作用域按最重登记，但不因此要票**（2026-11-28 口径定案）
+
+        主人原话：「除了我规定的两个要票（危险能力 + 资金转账）其余一切不需要票」。
+        ⇒ 未知 socket 的正确行为是：`scopes={process_execute, filesystem_write}`（审计/风险
+        要看得见它动了什么）+ `restricted=False`（不因此变成每步回终端敲 YES）。
+
+        ⚠️ 曾经的实现里那段注释写的是「判不出来一律 fail-closed 按最重处理」，
+        而 `restricted` 只看 HUMAN_GATES、那两个作用域 11-27 已移出票门 ⇒ 注释与行为打架。
+        现在两处对齐到上面那条令：**fail-closed 落在"作用域全登记 + 风险按最重"，不落在"要票"**；
+        想靠"判不出类"扩 HUMAN_GATES 的走法会被 `test_capability_no_cripple` 挡住（那是对的）。
+        """
+        d = policy.evaluate("omni_plug", {"op": "run", "socket": "??"})
+        self.assertEqual(set(d.scopes), {"process_execute", "filesystem_write"},
+                         "判不出类必须按最重登记作用域（审计要看得见）：%s" % list(d.scopes))
+        self.assertFalse(bool(d.restricted),
+                         "未知 socket 也不许要票 —— 要票只有两个口：危险能力 + 资金转账")
 
     def test_web_socket_does_not_pretend(self):
         r = OP.plug_and_run("https://example.com", kind="web", action="run")

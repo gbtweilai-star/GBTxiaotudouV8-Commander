@@ -48,12 +48,17 @@ from gbt_allinone.security import policy  # noqa: E402
 
 # 主人令授权的两类 —— 只有这些 scope 可以要票。
 # 多一个进来，就是「限制能力」；少一个，就是「危险动作漏了票」。
+#
+# 🔴 2026-11-28 判据过时纠正（不是功能退化）：
+#   policy.py 第 152-155 行写死 2026-11-27 主人令「以后除了危险能力和资金转账出去需要
+#   终端YES确认，其他一切都不需要」——把这四个**日常技术动作**移出了票门：
+#     privacy_read（读屏）/ process_execute（起进程）/ network_private（内网）/ osint_private（内网侦察）
+#   理由（policy 原文）：频繁要票等于「每步回终端敲 YES」，物理上不可用。
+#   本判据原来还按 2026-11-04 的旧口径要求它们必须拿票 ⇒ **判据过时**，不是功能退化。
+#   ⇒ 改成两张表：要票的（DANGEROUS+MONEY）与明确免票的（FREE_BY_20261127）。
+#     并且**反向保护**：那四个若被人加回 HUMAN_GATES，本判据要红（那会违反 11-27 主人令）。
 DANGEROUS_SCOPES = {
-    "privacy_read",        # 读隐私
-    "process_execute",     # 执行任意代码
-    "network_private",     # 打内网
-    "osint_private",       # 情报侦察
-    "remote_device",       # 控制远端设备
+    "remote_device",       # 控制远端设备（远控接管，高危破坏，11-27 令明确保留）
     "deploy_publish",      # 发布上线
     "deploy_force",        # 强制发布
 }
@@ -61,6 +66,13 @@ MONEY_SCOPES = {
     "transfer",            # 真金白银
     "external_llm",        # 把内容发给外部模型（出去的收不回）
     "data_export",         # 数据外发
+}
+# 2026-11-27 主人令明确「免票」的日常技术动作 —— 出现在 HUMAN_GATES 里就是"每步敲YES"
+FREE_BY_20261127 = {
+    "privacy_read",        # 读屏/隐私载体（日常）
+    "process_execute",     # 起进程（日常）
+    "network_private",     # 内网访问（日常）
+    "osint_private",       # 内网/公开情报侦察（日常）
 }
 ALLOWED_GATES = DANGEROUS_SCOPES | MONEY_SCOPES
 
@@ -158,6 +170,19 @@ class TestTicketOnlyForDanger(unittest.TestCase):
         missing = ALLOWED_GATES - gates
         self.assertEqual(missing, set(),
                          "这些危险/转账 scope 漏了票：%r" % sorted(missing))
+
+    def test_free_scopes_stay_free(self):
+        """2026-11-27 主人令的反向保护：日常技术动作**不许**被加回票门。
+
+        加回去就等于「每步回终端敲 YES」——那是 11-27 令明令取消的。
+        这条与 test_no_dangerous_scope_forgotten 配对：一边防漏票，一边防滥票。
+        """
+        gates = set(policy.HUMAN_GATES or ())
+        wrongly_gated = FREE_BY_20261127 & gates
+        self.assertEqual(wrongly_gated, set(),
+                         "这些日常技术动作被加回票门了（违反 2026-11-27 主人令"
+                         "「除了危险能力和资金转账其他一切都不需要」）：%r"
+                         % sorted(wrongly_gated))
 
     def test_mechanism_gates_is_empty(self):
         """机制层自保：2026-11-03 令已全部免票 ⇒ 必须是空集。"""

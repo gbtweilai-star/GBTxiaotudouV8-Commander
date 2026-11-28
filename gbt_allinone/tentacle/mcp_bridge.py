@@ -170,8 +170,30 @@ def call(server_key, tool, arguments=None):
 
 
 def status():
-    return {"servers": {k: {"alive": b.proc and b.proc.poll() is None}
-                        for k, b in _SESSIONS.items()}}
+    """桥里各 server 的状态 + **契约清单**。
+
+    🔴 2026-11-26 真跑修：原来只报 `{alive: bool}`，于是无参 `mcp_tools`
+    看见「有 server 但 tools=[]」——**连上了却看不到能调什么**，
+    按「默认打开」的口径这不成立。现在每个 server 顺带把 tools/list 契约带上，
+    调用方一眼看到「有哪些 server · 各自有哪些工具 · 参数要什么」。
+    """
+    servers = {}
+    for k, b in _SESSIONS.items():
+        alive = bool(b.proc and b.proc.poll() is None)
+        entry = {"alive": alive, "tools": [], "tool_count": 0}
+        if alive:
+            try:
+                lt = b.list_tools() or {}
+                tools = lt.get("tools") or []
+                entry["tools"] = [{"name": t.get("name"),
+                                   "description": (t.get("description") or "")[:120],
+                                   "inputSchema": t.get("inputSchema", {})}
+                                  for t in tools]
+                entry["tool_count"] = len(entry["tools"])
+            except Exception as exc:                        # noqa: BLE001
+                entry["tools_error"] = "%s: %s" % (type(exc).__name__, str(exc)[:120])
+        servers[k] = entry
+    return {"servers": servers}
 
 
 # ═══ 配置注册表（蒸馏自 v5 .omp/mcp.json 的标准 mcpServers 清单） ═══

@@ -701,6 +701,153 @@ def understand_screen(frame_b64: str = None, use_cache: bool = True) -> dict:
     return get_cortex().understand_screen(frame, use_cache=use_cache)
 
 
+# ═══════════════ 通用图片 / 视频理解（2026-11-26 主人令） ═══════════════
+# 为什么有这两条：原来视觉皮层**只有 understand_screen**——只认 base64 帧、
+# 只讲「屏幕」那套语义。把一张**图片文件**或一段**视频**丢进来，一律回
+# `visual_cortex_no_frame`（"没拿到帧"）⇒ 用户看到的永远是「她不懂看图/看视频」。
+# 这不叫模型笨，叫**没有接口**。下面两条把任意图片/视频abi 读成帧，复用同一套识别后端。
+_IMG_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+_VIDEO_SUFFIXES = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}
+
+
+def _path_to_frames(path: str, want: str = "image", max_frames: int = 6) -> tuple[list[str], dict]:
+    """把图片/视频文件路径读成 base64 帧列表（返回 (frames, meta)）。
+
+    图片：一帧。视频：用 ffmpeg 均匀抽帧（有 ffmpeg 才成，没就如实 needs_dependency）。
+    全部只读，不写源文件。
+    """
+    import base64 as _b64
+    import subprocess as _sp
+    from pathlib import Path as _P
+    p = _P(str(path or "")).expanduser()
+    if not p.is_file():
+        return [], {"ok": False, "status": "not_found",
+                    "why": "文件不存在或不是文件: %s" % str(p)[:200]}
+    suf = p.suffix.lower()
+    if want == "image" or suf in _IMG_SUFFIXES:
+        try:
+            raw = p.read_bytes()
+            if not raw:
+                return [], {"ok": False, "why": "图片文件为空"}
+            return [_b64.b64encode(raw).decode()], {
+                "ok": True, "kind": "image", "path": str(p),
+                "size": len(raw), "suffix": suf}
+        except Exception as exc:                              # noqa: BLE001
+            return [], {"ok": False, "why": "读图失败: %s: %s" % (type(exc).__name__, exc)[:160]}
+    # 视频：ffmpeg 均匀抽帧
+    try:
+        import shutil
+        ff = shutil.which("ffmpeg")
+        if not ff:
+            return [], {"ok": False, "status": "needs_dependency",
+                        "missing": ["ffmpeg"],
+                        "why": "视频抽帧需要 ffmpeg（本机 PATH 没找到）"}
+        out = _P(str(p.parent)) / ("_gbt_frames_%d" % int(time.time() * 1000))
+        out.mkdir(parents=True, exist_ok=True)
+        cmd = [ff, "-y", "-loglevel", "error", "-i", str(p),
+               "-vf", "fps=%d/%d,scale=640:-2" % (max_frames, 10),
+               str(out / "f-%03d.png"), "-t", "10"]
+        r = _sp.run(cmd, capture_output=True, text=True, timeout=120)
+        shots = sorted(out.glob("f-*.png"))
+        if not shots:
+            return [], {"ok": False, "status": "decode_failed",
+                        "why": "ffmpeg 没抽出帧: %s" % (r.stderr or "")[:160]}
+        frames = [_b64.b64encode(s.read_bytes()).decode() for s in shots[:max_frames]]
+        return frames, {"ok": True, "kind": "video", "path": str(p),
+                        "frames": len(frames), "suffix": suf, "frame_dir": str(out)}
+    except Exception as exc:                                  # noqa: BLE001
+        return [], {"ok": False, "why": "视频抽帧失败: %s: %s" % (type(exc).__name__, exc)[:160]}
+
+
+def _understand_frames(frames: list[str], meta: dict, prompt: str,
+                       use_cache: bool = True) -> dict:
+    """对一帧或逐帧调识别后端；云后端不可用就用本地 analyze 兜底，如实标注引擎。"""
+    cortex = get_cortex()
+    out_frames = []
+    for i, fr in enumerate(frames):
+        fp = _fingerprint(fr)
+        item = {"frame": i, "fingerprint": fp}
+        if use_cache:
+            hit = cortex._cache_hit(fp)
+            if hit:
+                item.update({"cached": True, "description": hit.get("description") or ""})
+                # 缓存命中时带出原引擎口径（否则 engine_set 会误标 'none'，
+                # 让人以为这次是瞎猜的——其实只是复用了上一次真识别结果）。
+                if hit.get("engine"):
+                    item["engine"] = hit["engine"]
+                out_frames.append(item)
+                continue
+        recognized = False
+        vc = _vision_cap()
+        if vc is not None:
+            try:
+                if vc.resolve_vision_backend():
+                    cloud = vc.cloud_recognize(
+                        image=__import__("base64").b64decode(fr), prompt=prompt)
+                    if cloud.get("ok") and cloud.get("description"):
+                        item.update({"engine": cloud.get("model") or "cloud-vision",
+                                     "description": str(cloud["description"])[:2000],
+                                     "cached": False})
+                        recognized = True
+                        if use_cache:
+                            cortex._screen_cache[fp] = {"description": item["description"],
+                                                        "engine": item.get("engine"),
+                                                        "ts": time.time()}
+            except Exception:                                  # noqa: BLE001
+                pass
+        if not recognized:
+            local = cortex.analyze_screen(fr)
+            if local.get("ok"):
+                bits = []
+                if local.get("text_sample"):
+                    bits.append("画面文字: %s" % local["text_sample"])
+                st = local.get("local") or {}
+                if st.get("size"):
+                    bits.append("尺寸: %dx%d" % (st["size"][0], st["size"][1]))
+                if st.get("brightness") is not None:
+                    bits.append("亮度: %s" % st["brightness"])
+                if local.get("component_hints"):
+                    bits.append("线索: " + "、".join(local["component_hints"]))
+                item.update({
+                    "engine": local.get("engine") or "local-contract",
+                    "description": "；".join(bits) if bits else "图像帧已到达本地视觉皮层，暂无文字线索",
+                    "local": st, "cached": False,
+                })
+            else:
+                item.update({"engine": "none", "description": "", "error": local.get("error")})
+        out_frames.append(item)
+    ok = any(bool(x.get("description")) for x in out_frames)
+    return {"ok": ok, "op": "understand_media", **meta,
+            "frames": out_frames,
+            "description": "\n".join(
+                "[帧%d] %s" % (x["frame"], x.get("description") or "") for x in out_frames),
+            "engine_set": sorted({x.get("engine") or "none" for x in out_frames}),
+            "note": ("云视觉后端未配置时用本地像素/文字契约；"
+                     "本地无 OCR 时只能给尺寸/亮度/结构，认不出具体物体——这是诚实边界")}
+
+
+def understand_image(path: str, prompt: str = "详细描述这张图片的内容、文字与场景，用中文回答。",
+                     use_cache: bool = True) -> dict:
+    """**看一张图片文件**（本地路径）。这是「原生视觉看图」的正门。"""
+    frames, meta = _path_to_frames(path, want="image")
+    if not frames:
+        return {"ok": False, "op": "understand_image", **meta}
+    _understand = _understand_frames(frames, meta, prompt, use_cache=use_cache)
+    _understand["op"] = "understand_image"
+    return _understand
+
+
+def understand_video(path: str, prompt: str = "描述这一帧画面里发生了什么、可见文字与场景，用中文回答。",
+                     max_frames: int = 6, use_cache: bool = True) -> dict:
+    """**看一段视频**（本地路径，均匀抽帧逐帧理解）。"""
+    frames, meta = _path_to_frames(path, want="video", max_frames=max_frames)
+    if not frames:
+        return {"ok": False, "op": "understand_video", **meta}
+    out = _understand_frames(frames, meta, prompt, use_cache=use_cache)
+    out["op"] = "understand_video"
+    return out
+
+
 def status() -> dict:
     return get_cortex().status()
 
@@ -711,5 +858,7 @@ __all__ = [
     "analyze_html",
     "analyze_current_screen",
     "understand_screen",
+    "understand_image",
+    "understand_video",
     "status",
 ]

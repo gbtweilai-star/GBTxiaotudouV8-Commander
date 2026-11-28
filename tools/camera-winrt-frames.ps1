@@ -1,4 +1,4 @@
-﻿# camera-winrt-frames.ps1 — WinRT 常驻抓帧桥（PowerShell 侧）
+# camera-winrt-frames.ps1 — WinRT 常驻抓帧桥（PowerShell 侧）
 param(
   [string]$OutDir = "$PSScriptRoot\..\.scratch\lead\camframes",
   [int]$Frames = 30,

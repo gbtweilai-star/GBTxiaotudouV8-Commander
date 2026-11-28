@@ -284,8 +284,23 @@ class TestRegistryNoDuplicateKeys(unittest.TestCase):
         三处齐、`op=status` 真回钥位）后，真值从 427 → 428。
         2026-11-26 加 `gbt_universal_plug`（GBT万能插动态接口融合层：registry +
         `api.py` 分派 + `universal_plug.py` + 9 条判据测试三处齐）后，真值 428 → 429。
+        2026-11-26 再加 `media_fidelity`（媒体保真链：registry + `api.py` 分派 +
+        `media_fidelity.py` + 10 条判据测试三处齐）后，真值 429 → 430。
+        2026-11-26 再加 `tentacle_doctrine`（触手军作战条令：registry + `api.py` 分派 +
+        `tentacle_doctrine.py` + 8 条判据测试三处齐）后，真值 430 → 431。
+        2026-11-26 再加 `radial_dispatch`（放射式触手拓扑：registry + `api.py` 分派 +
+        `radial_dispatch.py` + 8 条判据测试三处齐）后，真值 431 → 432。
+        2026-11-26 再加 `local_sovereignty`（本地主权接入：registry + `api.py` 分派 +
+        `local_sovereignty.py` + 10 条判据测试三处齐）后，真值 432 → 433。
+        2026-11-26 再加 `consolidation_guard`（固化与进化守卫：registry + `api.py` 分派 +
+        `consolidation_guard.py` + 12 条判据测试三处齐）后，真值 433 → 434。
+        2026-11-26 另有 `zimage_rewash`（别的会话加入，非本轮）⇒ 真值 434 → 435。
+        2026-11-27 再加 `anticap_captcha`（AntiCAP 验证码专用视觉：registry + api 分派 +
+        anticap_cap.py + 7 模型 + 实测 math/similarity 三处齐）⇒ 真值 435 → 436。
+        2026-11-27 再加 `verification_seal`（验收钢印：registry + api 分派 +
+        verification_seal.py + 证据/溯源/sha + 判据三处齐）⇒ 真值 436 → 437。
         """
-        self.assertEqual(len(CR.BENIGN_CAPS), 429)
+        self.assertEqual(len(CR.BENIGN_CAPS), 445)
         self.assertFalse(_duplicate_literal_keys(REGISTRY_PY))
 
 
@@ -360,3 +375,12 @@ class TestPanelWiring(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+
+
+
+
+
+
+

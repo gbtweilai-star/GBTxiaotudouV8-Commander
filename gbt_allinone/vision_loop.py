@@ -104,6 +104,43 @@ def _plug(tool: str, args: dict | None = None, timeout: float = 60.0) -> dict:
             "ms": (j.get("ms") if isinstance(j, dict) else None)}
 
 
+def _save_frame(raw) -> str | None:
+    """把一帧落盘成可复验的文件（bounded cache），返回路径。
+
+    为什么要有：降级道（7788 不在）只给 image_base64，没有控件树，
+    但**帧差比对**（verify 的三态之一）需要前后两帧可比。
+    落盘才有「动前 vs 动后」的硬证据，不落盘就只能靠嘴说。
+    """
+    import base64 as _b64
+    if not isinstance(raw, dict):
+        return None
+    inner = raw.get("result") if isinstance(raw.get("result"), dict) else raw
+    b64 = inner.get("image_base64")
+    if not b64:
+        return None
+    try:
+        blob = _b64.b64decode(str(b64))
+    except Exception:                                        # noqa: BLE001
+        return None
+    if not blob:
+        return None
+    try:
+        d = _ROOT / "state" / "vision_frames"
+        d.mkdir(parents=True, exist_ok=True)
+        p = d / ("frame-%d.jpg" % int(time.time() * 1000))
+        p.write_bytes(blob)
+        # 有界缓存：只留最近 12 帧，别把 state 撑爆。
+        olds = sorted(d.glob("frame-*.jpg"))
+        for old in olds[:-12]:
+            try:
+                old.unlink()
+            except Exception:                                # noqa: BLE001
+                pass
+        return str(p)
+    except Exception:                                        # noqa: BLE001
+        return None
+
+
 def _nodes_from_scene(sc: dict) -> list:
     """把 scene 的三层（UIA 控件 / OCR 文字 / 视觉块）摊平成快脑要的 nodes 形状。
 
@@ -295,12 +332,25 @@ def _eye():
     return _EYE
 
 
-def look() -> dict:
-    """**眼**：一次取全（UIA 控件 + OCR 文字 + 视觉块），并给出快脑要的 nodes。
+def look(focus: dict | None = None) -> dict:
+    """**眼**：默认读**整块显示屏**（人类角度），只有显式 focus 才定点聚焦。
 
-    走 7788 触手网关的 vision_scene —— APP 侧同一条口，不走旁路。
+    🔴 2026-11-26 主人令 · 触手条令 D2/D4：
+      视觉触手默认像人一样看整屏，把原版全帧喂大模型；只有明确"固定看那里"
+      （传 focus={x,y,w,h}）时才裁局部。`focus` 的合法性由 tentacle_doctrine.check_vision 判。
+
+    主路走 7788 触手网关的 vision_scene —— APP 侧同一条口，不走旁路。
     age_ms 是**这张图从抓下来到现在的真实年龄**（不写 0）；动手前由 act() 现场复验。
     """
+    # D2/D4：默认整屏；给了 focus 才定点（例外）。
+    try:
+        from . import tentacle_doctrine as _TD
+        _vm = _TD.check_vision(focus)
+        if not _vm.get("ok"):
+            return {"ok": False, "op": "look", "status": _vm.get("status"),
+                    "why": _vm.get("why"), "doctrine": "D4_focus_is_exception"}
+    except Exception:                                          # noqa: BLE001
+        _vm = {"mode": "full_screen", "focused": False}
     t0 = time.time()
     p = _plug("vision_scene", {"limit": 200}, timeout=90)
     if p.get("ok") and isinstance(p.get("result"), dict):
@@ -312,13 +362,24 @@ def look() -> dict:
                 "confirm_required": True,
                 "来源": "7788 · vision_scene（UIA+OCR+视觉块）",
                 "节点数": len(nodes), "nodes": nodes,
-                "screenshot": shot, "raw": sc, "为什么": "看到了"}
+                "screenshot": shot, "raw": sc, "为什么": "看到了",
+                "vision_mode": _vm.get("mode"), "focused": _vm.get("focused", False)}
     s = _see()
-    return {"ok": s["ok"], "op": "look", "at": s["at"],
+    # 🔴 2026-11-26 真跑修（降级道丢帧）：7788 不在时退回 tentacle see，
+    #    它只给**一张图**（image_base64），没有 UIA/OCR 控件树。
+    #    原实现把这一支的 screenshot 硬写成 None ⇒ 眼"看到了"却把看到的**丢了**，
+    #    下游（think/act/verify）拿不到可复验的图像 ⇒ 闭环退化成"只知道看到了"。
+    #    修法：把帧落盘并如实带出，同时**不假装有控件**（nodes 仍为空）。
+    shot = _save_frame(s.get("raw"))
+    return {"ok": s["ok"], "op": "look", "at": s.get("at"),
             "age_ms": int((time.time() - t0) * 1000), "confirm_required": True,
             "来源": "按需抓（7788 不可用，退回 tentacle see）",
-            "节点数": 0, "nodes": [], "screenshot": None, "raw": s.get("raw"),
-            "为什么": s.get("why") or "看到了"}
+            "节点数": 0, "nodes": [], "screenshot": shot, "raw": s.get("raw"),
+            "能力边界": ("**只有图像，没有控件树**（tentacle see 不返回 UIA/OCR）："
+                      "⇒ 能看能验帧差，但认不出可点的目标 ⇒ ②脑多半 BLOCKED ⇒ 只能观察不能动手。"
+                      "要动手需起 7788 触手网关走 vision_scene。"),
+            "为什么": s.get("why") or "看到了",
+            "vision_mode": _vm.get("mode"), "focused": _vm.get("focused", False)}
 
 def hear(seconds: int = 6) -> dict:
     """**耳**：真听一段（voice 的 listen 口：录音 + 识别）。
@@ -446,12 +507,36 @@ def verify(before: dict, after: dict, expect: str = "") -> dict:
             "新增节点": added, "消失节点": removed,
             "结论": note, "算成功": state == "按预期生效"}
 
-def loop(goal: str, dry: bool = True, expect: str = "") -> dict:
-    """**四步闭环一次跑完**；任何一步不成立就**停在原地并说清是哪一步**。
+def _say(text: str, play: bool = True) -> dict:
+    """**嘴**（loop 内部用）：复用 voice 位 TTS，默认台湾腔女声 zh-TW-HsiaoChenNeural。
+
+    2026-11-27 主人令「脑眼手嘴同步」。说话 best-effort：嘴没电（缺包/网断/缺票）
+    **不许阻断眼脑手动**，如实回 ok=False 让调用方知道就行。落盘模式跳过授权（只是写文件）。
+    """
+    if not str(text or "").strip():
+        return {"ok": False, "why": "没内容不说"}
+    try:
+        from . import voice_cap as _vc
+        if play:
+            return _vc.tts(str(text)[:400])
+        import os, tempfile
+        out = os.path.join(tempfile.gettempdir(), "gbt_say_%d.mp3" % int(time.time() * 1000))
+        return _vc.tts(str(text)[:400], out=out, play=False)
+    except Exception as e:                                       # noqa: BLE001
+        return {"ok": False, "why": "%s: %s" % (type(e).__name__, str(e)[:120])}
+
+
+def loop(goal: str, dry: bool = True, expect: str = "",
+         speak: bool = False, say_on: str = "both") -> dict:
+    """**脑眼手嘴一次同拍跑完**；任何一步不成立就**停在原地并说清是哪一步**。
 
     expect = **预期的画面变化**（动完画面里该出现什么）。非 dry 时**必填**。
+    speak  = 要不要用台湾腔女声说话（默认 False 保持旧行为）；
+             say_on = "before" 动前说 / "after" 动后说 / "both" 都说。
+             说话是 best-effort——**嘴没电不阻断眼脑手动**。
     """
     steps = []
+    mouth = []
     obs = look()
     steps.append({"步": "①眼", "ok": obs["ok"], "读数": obs.get("为什么"),
                   "帧龄ms": obs.get("age_ms"), "来源": obs.get("来源")})
@@ -473,17 +558,28 @@ def loop(goal: str, dry: bool = True, expect: str = "") -> dict:
                "会做什么": dec["决策"], "口径": "dry 只走到②脑，不落手"}
         _log(out)
         return out
+    # ③嘴（动前）：说清要干什么 —— 像人一样边看边说边动手
+    if speak and say_on in ("before", "both"):
+        mouth.append({"时机": "动前", **_say("我要%s" % str(dec["决策"])[:60])})
     res = act(dec, obs)
     steps.append({"步": "③手", "ok": res.get("ok"), "读数": str(res.get("为什么") or "已下发")[:80]})
     if not res.get("ok"):
         out = {"ok": False, "op": "loop", "goal": goal, "停在第": "③手", "步骤": steps}
+        if mouth:
+            out["嘴"] = mouth
         _log(out)
         return out
     after = look()
     ver = verify(obs, after, expect=expect)
     steps.append({"步": "④验", "ok": ver["算成功"], "读数": "%s · %s" % (ver["三态"], ver["结论"])})
+    # ④嘴（动后）：报告结果
+    if speak and say_on in ("after", "both"):
+        mouth.append({"时机": "动后", **_say("好了，%s" % str(ver["结论"])[:60])})
     out = {"ok": ver["算成功"], "op": "loop", "goal": goal, "步骤": steps, "验证": ver,
            "口径": "**只有【按预期生效】才算成功**；变了但非预期、变了但没写预期，都不算"}
+    if mouth:
+        out["嘴"] = mouth
+        out["嘴口径"] = "台湾腔女声 zh-TW-HsiaoChenNeural；嘴没电不阻断眼脑手动"
     _log(out)
     return out
 
@@ -505,7 +601,7 @@ def run(op: str = "status", **kw) -> dict:
     if op == "status":
         return status()
     if op == "look":
-        return look()
+        return look(kw.get("focus"))
     if op == "think":
         return think(str(kw.get("goal") or ""), kw.get("obs") or {})
     if op == "act":
@@ -519,5 +615,23 @@ def run(op: str = "status", **kw) -> dict:
         return hear(int(kw.get("seconds") or 6))
     if op == "speak":
         return speak(str(kw.get("text") or ""))
+    # 🔴 2026-11-26：原生视觉看**图片文件 / 视频文件**（不是看屏幕）——
+    #   走视觉皮层 understand_image/understand_video，共用同一套识别后端。
+    if op in ("understand_image", "image"):
+        from .tentacle.brain import visual_cortex as _vc
+        _kw = {"use_cache": bool(kw.get("use_cache", True))}
+        _prompt = str(kw.get("prompt") or "").strip()
+        if _prompt:                       # 空 prompt 不传，保留 understand_image 的默认语义提示
+            _kw["prompt"] = _prompt
+        return _vc.understand_image(str(kw.get("path") or ""), **_kw)
+    if op in ("understand_video", "video"):
+        from .tentacle.brain import visual_cortex as _vc
+        _kw = {"max_frames": int(kw.get("max_frames") or 6),
+               "use_cache": bool(kw.get("use_cache", True))}
+        _prompt = str(kw.get("prompt") or "").strip()
+        if _prompt:
+            _kw["prompt"] = _prompt
+        return _vc.understand_video(str(kw.get("path") or ""), **_kw)
     return {"ok": False, "error": "不认的 op：%s" % op,
-            "known": ["status", "look", "hear", "speak", "think", "act", "verify", "loop"]}
+            "known": ["status", "look", "hear", "speak", "think", "act", "verify", "loop",
+                      "understand_image", "understand_video"]}

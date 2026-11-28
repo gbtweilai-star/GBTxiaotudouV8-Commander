@@ -1,0 +1,4 @@
+name = "gbt-cloud-10-container"
+main = "container/server.py"
+compatibility_date = "2026-11-01"
+# 密钥一律 wrangler secret put，永不写进本文件（明文入库=硬伤）

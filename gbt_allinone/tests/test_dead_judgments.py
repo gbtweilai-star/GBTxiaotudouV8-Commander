@@ -108,5 +108,34 @@ class AuditorStillBitesTest(unittest.TestCase):
         self.assertIn(key, AUD.KNOWN, "豁免表里没有它 ⇒ 上面的说明是空话")
 
 
+class AnchorExemptionTest(unittest.TestCase):
+    """2026-11-27 根治：豁免按**内容锚点**而非硬编码行号（行号漂移会假红/假绿）。
+    钉住三件事：真锚点认、无锚点不认（负控）、行号漂移仍认。"""
+
+    def _anchor_line(self) -> int:
+        """从源码动态找「账 #532」所在行——行号会随 api.py 分派增加漂移，测试不能写死。"""
+        src = (ROOT / "gbt_allinone" / "api.py").read_text(encoding="utf-8")
+        return next(i for i, l in enumerate(src.splitlines(), 1) if "账 #532" in l)
+
+    def _hit(self, line: int) -> dict:
+        return {"file": "gbt_allinone/api.py", "line": line, "rule": "C/永不执行"}
+
+    def test_anchor_table_registered(self) -> None:
+        self.assertIn(("gbt_allinone/api.py", "C/永不执行"), AUD.KNOWN_ANCHOR,
+                      "api.py 的 if False 断电开关没有内容锚点豁免")
+
+    def test_real_anchor_is_exempt(self) -> None:
+        # 真 api.py 当前行（动态取，会漂移）—— 那行附近还有「账 #532」就认
+        self.assertTrue(AUD._anchor_key(self._hit(self._anchor_line())))
+
+    def test_wrong_line_true_anchor_still_exempt(self) -> None:
+        """行号漂移仍认：给锚点下一行（窗口覆盖到锚点）→ 照样豁免。"""
+        self.assertTrue(AUD._anchor_key(self._hit(self._anchor_line() + 1)))
+
+    def test_no_anchor_is_not_exempt(self) -> None:
+        """负控：离锚点足够远的行（文件头）必须**不**豁免——否则就是放宽判据。"""
+        self.assertFalse(AUD._anchor_key(self._hit(1)))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

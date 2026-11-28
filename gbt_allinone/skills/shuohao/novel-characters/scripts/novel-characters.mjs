@@ -945,7 +945,7 @@ export function buildGraph(characters) {
         continue;
       }
       const [a, b] = [c.name, target].sort();
-      const k = `${a} ${b}`;
+      const k = `${a}${b}`;
       if (!edges.has(k)) edges.set(k, { a, b, notes: [] });
       edges.get(k).notes.push({ from: c.name, text: String(r.relation ?? '') });
     }

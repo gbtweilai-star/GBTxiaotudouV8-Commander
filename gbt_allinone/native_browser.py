@@ -45,6 +45,11 @@ from .security import net_guard
 
 _CDP_HOST = "127.0.0.1"
 _CDP_PORT = 9222
+# 🔴 2026-11-26 真跑修（识别与执行脱节）：omni_adapter 能认出 9222/9223/9224/9444
+#    四个 CDP 端口，但本层 _port(None) 只回 9222 ⇒ 用户 Chrome 开在 9223 时
+#    一律报 `needs_browser_debug / cdp_available=False`，而端点明明活着。
+#    修法：没显式给端口就**自动探测**这四个口（谁在用用谁），探测不到才回落 9222。
+_CDP_CANDIDATE_PORTS = (9222, 9223, 9224, 9444)
 _DEFAULT_TIMEOUT = 15.0
 _MAX_SCREENSHOT_BYTES = 25 * 1024 * 1024
 
@@ -82,9 +87,36 @@ class _CdpCallError(NativeBrowserError):
     pass
 
 
-def _port(value=None) -> int:
+def _cdp_alive(port: int, timeout: float = 0.6) -> bool:
+    """这个口上真有 CDP 调试端点吗（认 /json/version 就够，不做重活）。"""
     try:
-        port = int(value or _CDP_PORT)
+        url = f"http://{_CDP_HOST}:{port}/json/version"
+        req = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = r.read(4096)
+        return b"webSocketDebuggerUrl" in body or b"Browser" in body
+    except Exception:                                        # noqa: BLE001
+        return False
+
+
+def _detect_cdp_port(timeout: float = 0.6) -> int:
+    """自动找出本机活着的 CDP 端口；都活着就取第一个（9222 优先）。
+
+    为什么要有：主人开 Chrome 的调试口不一定是 9222（本机实测 9223 在用）。
+    认得出（omni_adapter）却连不上（native_browser）＝ 两边口径脱节，
+    用户看到的只会是「未发现 CDP 调试端口」这种**假阴性**。
+    """
+    for p in _CDP_CANDIDATE_PORTS:
+        if _cdp_alive(p, timeout=timeout):
+            return p
+    return _CDP_PORT
+
+
+def _port(value=None) -> int:
+    if value in (None, "", 0):
+        return _detect_cdp_port()
+    try:
+        port = int(value)
     except (TypeError, ValueError) as exc:
         raise NativeBrowserError("调试端口必须是整数") from exc
     if not (1 <= port <= 65535):

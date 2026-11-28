@@ -79,6 +79,47 @@ import time as _time
 
 _IS_WIN = _os.name == "nt"
 
+_IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ico"}
+
+
+def _win_open_fallback(p) -> dict:
+    """shell 关联坏了时的兜底打开器（仅 Windows 用）。
+
+    为什么要它（2026-11-28 实测病因）：这台机器上「文件明明在盘上，双击却弹
+    `Windows 找不到文件 'C:\\...\\icons\\avatar.png'。请确定文件名是否正确后，再试一次。`」
+    —— `os.startfile` 抛 `OSError [WinError 2]`。文件没丢，是 **ShellExecute 的关联解析到空**
+    （legacy ProgID `pngfile` 没有 `open` 动词、AppX 关联激活失败）。
+    把 explorer 的错误框甩给主人是最糟的体验，所以改走"能确定打开"的路：
+    图片 → PhotoViewer / Paint，其余 → 在资源管理器里定位。
+    回执写 `how` + `degraded`，**不假装是系统默认程序打开的**。
+    """
+    import subprocess
+
+    ext = str(getattr(p, "suffix", "") or "").lower()
+    cmd, how = None, ""
+    if ext in _IMAGE_EXT:
+        if ext in (".bmp", ".webp", ".tif", ".tiff"):
+            cmd, how = ["mspaint.exe", str(p)], "mspaint"
+        else:
+            cmd, how = (["rundll32.exe", "C:\\Windows\\System32\\PhotoViewer.dll",
+                         "ImageView_Fullscreen", str(p)], "photoviewer")
+    if cmd:
+        try:
+            subprocess.Popen(cmd)
+            return {"ok": True, "how": how, "degraded": True,
+                    "note": "系统默认程序打不开（文件关联坏了），已用 %s 兜底打开" % how}
+        except Exception as e:  # noqa: BLE001
+            _record_swallow(e, "omni_fs", "file_open")
+    try:
+        subprocess.Popen(["explorer", "/select,", str(p)])
+        return {"ok": True, "how": "reveal", "degraded": True,
+                "note": "系统默认程序打不开，已在资源管理器里定位到该文件"}
+    except Exception as e:  # noqa: BLE001
+        _record_swallow(e, "omni_fs", "file_open")
+        return {"ok": False, "how": "none",
+                "error": "打不开也没法定位：%s: %s"
+                         % (type(e).__name__, str(e)[:120])}
+
 
 # ── 回收站：真正的 Windows API，不是"移到某个文件夹" ──────────────────────
 def _to_recycle_bin(path: str) -> tuple[bool, str]:
@@ -307,23 +348,41 @@ class OmniFsMixin:
 
     def file_open(self, path: str) -> dict:
         """用**系统默认程序**打开（相当于人双击一个文件）。"""
-        p = _P(path).expanduser()
+        raw = "" if path is None else str(path).strip()
+        if not raw:
+            # 空路径必挡：放过去只换来资源管理器弹「Windows 找不到文件 '(null)'」
+            return {"ok": False, "did": "file_open", "path": "",
+                    "error": "路径是空的：拿空路径去调 shell，只会让资源管理器弹"
+                             "「Windows 找不到文件 '(null)'」，这里直接挡下"}
+        p = _P(raw).expanduser()
         if not p.exists():
             return {"ok": False, "error": "不存在：%s" % p, "path": str(p)}
-        try:
-            if _IS_WIN:
-                _os.startfile(str(p))  # noqa: S606 —— 这是"双击打开"的正规做法
-            else:  # pragma: no cover
+        if not _IS_WIN:  # pragma: no cover
+            try:
                 import subprocess
                 subprocess.Popen(["xdg-open", str(p)])
-            return {"ok": True, "did": "file_open", "path": str(p)}
-        except Exception as e:  # noqa: BLE001
-            return {"ok": False, "did": "file_open", "path": str(p),
-                    "error": "%s: %s" % (type(e).__name__, str(e)[:160])}
+                return {"ok": True, "did": "file_open", "path": str(p), "how": "xdg-open"}
+            except Exception as e:  # noqa: BLE001
+                return {"ok": False, "did": "file_open", "path": str(p),
+                        "error": "%s: %s" % (type(e).__name__, str(e)[:160])}
+        try:
+            _os.startfile(str(p))  # noqa: S606 —— 这是"双击打开"的正规做法
+            return {"ok": True, "did": "file_open", "path": str(p), "how": "shell"}
+        except OSError as e:
+            # 文件在盘上、shell 却说"找不到文件" ⇒ 关联坏了（不是路径错），走兜底并如实标注降级
+            fb = _win_open_fallback(p)
+            fb.update({"did": "file_open", "path": str(p),
+                       "shell_error": "%s: %s" % (type(e).__name__, str(e)[:140])})
+            return fb
 
     def file_reveal(self, path: str) -> dict:
         """在资源管理器里**定位**到这个文件（相当于人"在文件夹中显示"）。"""
-        p = _P(path).expanduser()
+        raw = "" if path is None else str(path).strip()
+        if not raw:
+            return {"ok": False, "did": "file_reveal", "path": "",
+                    "error": "路径是空的：空路径的 /select, 只会弹出"
+                             "「Windows 找不到文件 '(null)'」，这里直接挡下"}
+        p = _P(raw).expanduser()
         if not p.exists():
             return {"ok": False, "error": "不存在：%s" % p, "path": str(p)}
         if not _IS_WIN:

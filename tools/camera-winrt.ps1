@@ -1,4 +1,4 @@
-﻿# camera-winrt.ps1 — WinRT MediaCapture 抓一帧到 jpg（绕开 OpenCV/DirectShow 绑定问题）
+# camera-winrt.ps1 — WinRT MediaCapture 抓一帧到 jpg（绕开 OpenCV/DirectShow 绑定问题）
 param([string]$OutFile = "camera-winrt.jpg")
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Runtime.WindowsRuntime

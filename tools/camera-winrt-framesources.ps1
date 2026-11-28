@@ -1,4 +1,4 @@
-﻿# camera-winrt-framesources.ps1 — 列 FrameSources/格式，诊断 MediaFrameReader
+# camera-winrt-framesources.ps1 — 列 FrameSources/格式，诊断 MediaFrameReader
 param()
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Runtime.WindowsRuntime

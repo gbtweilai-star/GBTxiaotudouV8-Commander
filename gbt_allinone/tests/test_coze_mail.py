@@ -357,8 +357,17 @@ class WiringTests(_Base):
     def test_registry_entry_and_dispatch_exist(self):
         self.assertIn("coze_mail", BENIGN_CAPS)
         self.assertEqual("coze_mail", BENIGN_CAPS["coze_mail"]["handler"])
+        # 2026-11-28 判据修正（不是放宽）：分派分支允许**合并 kind** 写法。
+        #   api.py 实测是 `if kind in ("coze_mail", "email_cap"):`（email_cap 是它的审计别名），
+        #   旧断言死找 `if kind == "coze_mail":` 这一种字面 ⇒ 代码演进后必假红。
+        #   真正要守的是"有且只有一处把 coze_mail 路由到它的实现"，不是分号里的写法。
+        import re
         src = (_PKG / "api.py").read_text(encoding="utf-8")
-        self.assertEqual(1, src.count('    if kind == "coze_mail":'))
+        eq = re.findall(r'^\s*if kind == "coze_mail":', src, flags=re.M)
+        inlist = re.findall(r'^\s*if kind in \([^)]*"coze_mail"[^)]*\):', src, flags=re.M)
+        self.assertEqual(1, len(eq) + len(inlist),
+                         "coze_mail 的分派分支必须有且只有一处（== 或 in (...) 都算）："
+                         "eq=%d inlist=%d" % (len(eq), len(inlist)))
 
     def test_policy_gates_outbound_for_untrusted_caller(self):
         _seed(allow=(GOOD,))

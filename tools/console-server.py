@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 REPO = pathlib.Path(__file__).resolve().parents[1]
 WEB = REPO / "holo_pet_w3"
 sys.path.insert(0, str(REPO))
+from gbt_allinone.dialog_defaults import GBT_DIALOG_DEFAULTS  # noqa: E402
 
 # 2026-11-02 主人令「万能插必须默认全开」：本地桌面应用 = 主人可信会话。
 # policy.authorize() 对可信主人会话直接放行；插拔/执行仍落台账，不是关掉审计。
@@ -63,10 +64,11 @@ _engine_autostart()
 DATA_LOCK = threading.Lock()
 DATA_CACHE = {"at": 0.0, "data": None}
 CONTEXT_NAME = "console-web"
-GBT_PERSONA = ("你是 GBT小土豆V8（小土豆），不是普通聊天模型。你运行在本机桌面版，拥有 385 项能力域、触手执行器、"
-               "万能插（process/file/api/web/app/ai/dh）、数字人、AI 朋友圈、主动智能体等真实能力。"
+GBT_PERSONA = ("你是 GBT小土豆V8（小土豆），不是普通聊天模型。你运行在本机桌面版，拥有完整能力域、触手执行器、"
+               "GBT万能插（动态连接点 + 原有 DAG 编排）、数字人、AI 朋友圈、主动智能体等真实能力。"
                "严禁回答“我只是语言模型/我不能做任何事”。被问能力时按实际能力回答；被要求做事时说明由哪个执行器/入口执行，"
                "不要否认自己的能力。")
+
 
 
 def _build_data() -> dict:
@@ -717,10 +719,12 @@ def _openai_chat(text: str, m: dict, image_path: str = "", image_paths=None) -> 
     if not url or not m.get("name"):
         return {"ok": False, "error": "user_error: 未配置模型（base_url / name 为空）"}
     msgs = []
+    # system_prompt 是用户自定义补充，不可把跨会话硬纪律整个覆盖掉。
+    _system = GBT_PERSONA
     if m.get("system_prompt"):
-        msgs.append({"role": "system", "content": str(m["system_prompt"])})
-    else:
-        msgs.insert(0, {"role": "system", "content": GBT_PERSONA})
+        _system += "\n\n用户自定义 system_prompt（补充项）：\n" + str(m["system_prompt"])
+    _system += "\n\n" + GBT_DIALOG_DEFAULTS
+    msgs.append({"role": "system", "content": _system})
     _paths = ([image_path] if image_path else []) + [str(x) for x in (image_paths or [])]
     _frame_urls = _frames_data_urls(_paths)
     _frame_url = _frame_urls[0] if _frame_urls else ""
@@ -756,24 +760,34 @@ def _openai_chat(text: str, m: dict, image_path: str = "", image_paths=None) -> 
 
     def _read(_d):
         _ch = (_d.get("choices") or [{}])[0]
-        _t = (_ch.get("message") or {}).get("content") or ""
-        if isinstance(_t, list):     # 少数端点回 content 分片
-            _t = "".join(str(x.get("text") or "") for x in _t if isinstance(x, dict))
+        _msg = _ch.get("message") or {}
+        _t = _msg.get("content") or ""
+        if isinstance(_t, list):     # 少数端点回 content 分片（文字 + 图）
+            _t = "".join(str(x.get("text") or "") for x in _t
+                         if isinstance(x, dict) and x.get("type") != "image_url")
         _rt = (((_d.get("usage") or {}).get("completion_tokens_details") or {})
                .get("reasoning_tokens"))
-        return str(_t), _ch.get("finish_reason"), _rt
+        # 🔴 2026-11-26 重生成回流：模型可能在 content 里回图（image_url）。
+        #   原来只读文字把图丢了 —— 这里把整条 message 交给媒体保真链落盘。
+        _regen = {}
+        try:
+            from gbt_allinone import media_fidelity as _mf
+            _regen = _mf.regenerate(_msg)
+        except Exception:            # noqa: BLE001
+            _regen = {}
+        return str(_t), _ch.get("finish_reason"), _rt, _regen
 
-    txt, _finish, _reasoning = _read(data)
+    txt, _finish, _reasoning, _regen = _read(data)
     if not txt and _finish == "length":
         # 2026-11-07 实测：推理型模型会把预算全花在思考上（content=null，reasoning_tokens≈535）。
         # 只重试一次、只加预算，不无限刷；仍无正文就如实报错，不许把思考当回答。
         try:
             _data2 = _post(max(_base_tokens * 2, 2048))
-            _t2, _f2, _r2 = _read(_data2)
+            _t2, _f2, _r2, _rg2 = _read(_data2)
             if _t2:
-                data, txt, _finish, _reasoning = _data2, _t2, _f2, _r2
+                data, txt, _finish, _reasoning, _regen = _data2, _t2, _f2, _r2, _rg2
             else:
-                data, _finish, _reasoning = _data2, _f2, _r2
+                data, _finish, _reasoning, _regen = _data2, _f2, _r2, _rg2
         except Exception:  # noqa: BLE001
             pass
     if not txt and _finish == "length":
@@ -784,12 +798,18 @@ def _openai_chat(text: str, m: dict, image_path: str = "", image_paths=None) -> 
                 "ms": int((time.time() - t0) * 1000),
                 "usage": data.get("usage"), "model": m.get("name"),
                 "image_sent": bool(_frame_url), "images_sent": len(_frame_urls)}
-    return {"ok": bool(txt), "text": txt, "ms": int((time.time() - t0) * 1000),
+    _out = {"ok": bool(txt) or bool(_regen.get("ok")), "text": txt,
+            "ms": int((time.time() - t0) * 1000),
             "usage": data.get("usage"), "model": m.get("name"),
             "finish_reason": _finish, "reasoning_tokens": _reasoning,
             "image_sent": bool(_frame_url), "image_path": image_path or "",
             "images_sent": len(_frame_urls),
             "provider": m.get("provider") or "openai-compatible"}
+    # 🔴 2026-11-26：大模型据原版重新生成的图回给前端（data URL 可直接 <img src>）。
+    if _regen.get("ok"):
+        _out["regenerated_images"] = _regen.get("images") or []
+        _out["regenerated_count"] = _regen.get("count") or 0
+    return _out
 
 
 def _pulse_text(pl: dict, body: dict) -> str:
@@ -1406,7 +1426,9 @@ def _chat(text: str, context: str = CONTEXT_NAME, use_capabilities: bool = True,
     # 两句同时塞进去只会互相打架，还会让本机 1.16 tok/s 的模型更慢。
     _cand_note = (_operator or {}).get("note") or _tactile_note
     _t_pp = time.perf_counter()
-    prompt_text = GBT_PERSONA + "\n\n" + _visual_note + _file_note + _commission + _screen_note + _cand_note + "用户说：" + str(text) + "\n\n（请始终以小土豆的身份回答，不要自称其他模型。）"
+    prompt_text = (GBT_PERSONA + "\n\n" + GBT_DIALOG_DEFAULTS + "\n\n" + _visual_note + _file_note
+                   + _commission + _screen_note + _cand_note + "用户说：" + str(text)
+                   + "\n\n（请始终以小土豆的身份回答，不要自称其他模型。）")
     _pp_ms = (time.perf_counter() - _t_pp) * 1000
     prog.step("组装提示词 · %d 字" % len(prompt_text), [
         ["人设", "GBT_PERSONA"],
@@ -1550,7 +1572,9 @@ def _chat(text: str, context: str = CONTEXT_NAME, use_capabilities: bool = True,
         ["策略", "temperature=0 · max_tokens=512 · 有界窗口"],
     ], state="running")
     _t_ec = time.perf_counter()
-    r = E.think([{"role": "system", "content": GBT_PERSONA},
+    # 本机权重道也走统一基座：GBT万能插主执行器 + 原生视觉默认（不靠 prompt_text 顺带带，
+    # 这里单独拼 system，保证「用户自定义 system_prompt 覆盖不了硬默认」这条纪律在这条道也成立）。
+    r = E.think([{"role": "system", "content": GBT_PERSONA + "\n\n" + GBT_DIALOG_DEFAULTS},
                  {"role": "user", "content": prompt_text}], temperature=0.0,
                 max_tokens=512, timeout=300, context=context, label="console-web")
     _ec_ms = (time.perf_counter() - _t_ec) * 1000

@@ -317,6 +317,459 @@ def _n_t2i_qwen(inputs: dict, ctx: dict) -> dict:
     }
 
 
+# ══════════════════════════════════════════════════════════════════════
+# 保脸（固定主角落地）：云端出底图 → 本地贴锚脸 → 相似度过线才算成
+# 背景：agnes 云端图像**只有文生图**（2026-11-28 实测 mode/images 均被
+# text image queue 拒绝）⇒ 保脸只能"云出图 + 本地贴脸"。
+# 贴脸跑在隔离 venv（insightface+inswapper），由本模块以子进程调用。
+# ══════════════════════════════════════════════════════════════════════
+_FACE_VENV_PY = r"C:\Users\ADMIN\Desktop\九道神龙诀\.venv_face\Scripts\python.exe"
+_FACE_SCRIPT = r"C:\Users\ADMIN\Desktop\GBTxiaotudouV8-Commander\tools\codex-scripts\face_lock.py"
+
+
+def _run_face_lock(base: str, face: str, out: str, blend: float = 0.85,
+                   min_cos: float = 0.60) -> dict:
+    """子进程跑贴脸；产物可能在 temp（沙箱子进程写不了工作区），由这里搬回来。"""
+    import subprocess
+    if not pathlib.Path(_FACE_VENV_PY).is_file():
+        return {"ok": False, "status": "needs_dependency",
+                "missing": _FACE_VENV_PY,
+                "how": "insightface 隔离环境不在；装到该路径或改 _FACE_VENV_PY"}
+    if not pathlib.Path(_FACE_SCRIPT).is_file():
+        return {"ok": False, "status": "needs_dependency", "missing": _FACE_SCRIPT}
+    cmd = [_FACE_VENV_PY, _FACE_SCRIPT, "--base", base, "--face", face,
+           "--out", out, "--blend", str(blend), "--min-cos", str(min_cos), "--json"]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=900,
+                           encoding="utf-8", errors="replace")
+    except Exception as e:                           # noqa: BLE001
+        return {"ok": False, "status": "subprocess_failed", "detail": f"{type(e).__name__}: {e}"}
+    raw = (p.stdout or "").strip().splitlines()
+    payload = None
+    for line in reversed(raw):
+        if line.strip().startswith("{"):
+            try:
+                payload = json.loads(line)
+                break
+            except Exception:                        # noqa: BLE001
+                continue
+    if payload is None:
+        return {"ok": False, "status": "bad_output", "exit": p.returncode,
+                "stderr": (p.stderr or "")[-400:]}
+    # 沙箱：子进程写不了工作区时会落 temp —— 这里负责搬正
+    staged = payload.get("out")
+    if staged and staged != out and pathlib.Path(staged).is_file():
+        try:
+            import shutil
+            pathlib.Path(out).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(staged, out)
+            payload["moved_to"] = out
+            payload["out"] = out
+        except Exception as e:                       # noqa: BLE001
+            payload["move_failed"] = f"{type(e).__name__}"
+    payload["exit"] = p.returncode
+    return payload
+
+
+def _resolve_anchor_path(role: str = "", name: str = "", file_: str = "") -> dict:
+    """按 role/name/文件名找锚脸的真实路径（用于贴脸）。"""
+    for fn, spec in ANCHORS.items():
+        if file_ and fn != file_:
+            continue
+        if role and spec["role"] != role:
+            continue
+        if name and spec["name"] != name:
+            continue
+        for d in _COMFY_INPUT_DIRS:
+            p = pathlib.Path(d) / fn
+            if p.is_file():
+                return {"ok": True, "file": fn, "path": str(p), "spec": spec}
+    return {"ok": False, "status": "anchor_not_found",
+            "detail": "没找到锚脸", "known": sorted(ANCHORS)}
+
+
+def _n_face_lock(inputs: dict, ctx: dict) -> dict:
+    """保脸节点：把锚脸贴到底图上（本地 CPU，身份锁死）。"""
+    base = str(inputs.get("base") or "").strip()
+    out = str(inputs.get("out") or "").strip()
+    if not base or not out:
+        return {"ok": False, "error": "user_error: 要给 base（底图）和 out"}
+    if not pathlib.Path(base).is_file():
+        return {"ok": False, "error": f"user_error: 底图不在: {base}"}
+
+    face = str(inputs.get("face") or "").strip()
+    if not face:
+        hit = _resolve_anchor_path(role=str(inputs.get("role") or ""),
+                                   name=str(inputs.get("name") or ""))
+        if not hit.get("ok"):
+            return hit
+        face = hit["path"]
+    if not pathlib.Path(face).is_file():
+        return {"ok": False, "error": f"user_error: 锚脸不在: {face}"}
+
+    return _run_face_lock(base=base, face=face, out=out,
+                          blend=float(inputs.get("blend") or 0.85),
+                          min_cos=float(inputs.get("min_cos") or 0.60))
+
+
+def _n_direct_locked(inputs: dict, ctx: dict) -> dict:
+    """**保脸出图（一步到位）**：云端模型导演 → 云端算力出底图 → 本地贴锚脸 → 过闸。
+
+    这是「固定主角 + 云端算力」合体的那条链：脸永远取自锚脸，不会漂。
+    """
+    intent = str(inputs.get("intent") or inputs.get("prompt") or "").strip()
+    out = str(inputs.get("out") or "").strip()
+    if not intent:
+        return {"ok": False, "error": "user_error: 缺少 intent"}
+    if not out:
+        return {"ok": False, "error": "user_error: 缺少 out 路径"}
+
+    hit = _resolve_anchor_path(role=str(inputs.get("role") or ""),
+                               name=str(inputs.get("name") or ""),
+                               file_=str(inputs.get("face") or ""))
+    if not hit.get("ok"):
+        return hit
+
+    out_p = pathlib.Path(out)
+    base_path = out_p.with_name(out_p.stem + "_base" + (out_p.suffix or ".png"))
+
+    step1 = _n_direct({"intent": intent, "out": str(base_path),
+                       "llm": inputs.get("llm"), "model": inputs.get("model"),
+                       "size": inputs.get("size")}, ctx)
+    if not step1.get("ok"):
+        return {"ok": False, "status": step1.get("status"), "step": "cloud_image",
+                "detail": step1.get("detail"), "director": step1.get("director")}
+
+    step2 = _run_face_lock(base=str(base_path), face=hit["path"], out=str(out_p),
+                           blend=float(inputs.get("blend") or 0.85),
+                           min_cos=float(inputs.get("min_cos") or 0.60))
+    # 沙箱实测（2026-11-28）：DSH 下 Python 孙进程连 tempfile 都不可用（No usable temporary
+    # directory），insightface/onnx 起不来。所以贴脸这步交回**宿主机（触手）**执行，
+    # 位里只负责把命令拼好、把边界说清——不假装自己跑过。
+    if step2.get("status") in ("bad_output", "subprocess_failed") or not step2.get("ok"):
+        cmd = [_FACE_VENV_PY, _FACE_SCRIPT, "--base", str(base_path),
+               "--face", hit["path"], "--out", str(out_p),
+               "--blend", str(float(inputs.get("blend") or 0.85)),
+               "--min-cos", str(float(inputs.get("min_cos") or 0.60)), "--json"]
+        return {
+            "ok": False,
+            "status": "needs_host_exec",
+            "why": "贴脸需要 insightface+onnx，但沙箱子进程无法加载模型/用临时目录 ⇒ 必须由宿主机（触手）执行",
+            "base_image": str(base_path),
+            "anchor": {"file": hit["file"], "path": hit["path"],
+                       "role": hit["spec"]["role"], "name": hit["spec"]["name"]},
+            "cloud": {"director": step1.get("director"), "image": step1.get("image")},
+            "command": cmd,
+            "command_line": " ".join(f'"{c}"' if " " in c else c for c in cmd),
+            "face_error": step2,
+            "chain": "云端模型(导演) → 云端算力(出底图) → [宿主贴锚脸] → 过闸",
+        }
+
+    return {
+        "ok": bool(step2.get("ok")),
+        "node": "direct_locked",
+        "out": step2.get("out"),
+        "anchor": {"file": hit["file"], "role": hit["spec"]["role"], "name": hit["spec"]["name"]},
+        "cloud": {"director": step1.get("director"), "image": step1.get("image")},
+        "face": step2,
+        "base_image": str(base_path),
+        "chain": "云端模型(导演) → 云端算力(出底图) → 本地贴锚脸(保脸) → 过闸",
+    }
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 固定形象采集区（主人令 2026-11-28「固定主角这些能力别忘了」）
+# 角色锚脸是**身份真源**：出图/出片一律从这里取脸，禁止随机脸漂移。
+# 这份清单是**真源**，不随 ComfyUI 换壳而丢（秋叶包/旧 8188 都从这取）。
+# ══════════════════════════════════════════════════════════════════════
+ANCHORS = {
+    "huqianniu_ref_baiyi.png":   {"role": "女主", "name": "花千牛", "variant": "白衣", "note": "定妆锚脸（白衣）"},
+    "huqianniu_ref_huangyi.png": {"role": "女主", "name": "花千牛", "variant": "黄衣", "note": "定妆锚脸（黄衣）"},
+    "yefeng_malelead.png":       {"role": "男主", "name": "夜风", "variant": "常服", "note": "定妆锚脸"},
+    "yunxian_villain.png":       {"role": "反派", "name": "云闲", "variant": "常服", "note": "定妆锚脸"},
+}
+
+_COMFY_INPUT_DIRS = [
+    r"C:\Users\ADMIN\Desktop\ComfyUI-aki\ComfyUI-aki-v3.2\ComfyUI\input",   # aki 8189
+    r"C:\Users\ADMIN\Documents\deepseek-harness\default-workspace\ComfyUI\input",  # legacy 8188
+]
+
+
+def _anchor_report(entry_name: str, spec: dict) -> dict:
+    """查一个锚脸在各 input 目录里的实况（存在/字节/尺寸/sha），不猜。"""
+    row = {"file": entry_name, **spec, "found": []}
+    for d in _COMFY_INPUT_DIRS:
+        p = pathlib.Path(d) / entry_name
+        if not p.is_file():
+            continue
+        item = {"dir": d, "bytes": p.stat().st_size, "sha256": _sha_file(p)[:16]}
+        try:
+            from PIL import Image
+            with Image.open(p) as im:
+                item["size"] = list(im.size)
+                item["mode"] = im.mode
+        except Exception:                            # noqa: BLE001
+            item["size"] = None
+        row["found"].append(item)
+    row["ok"] = bool(row["found"])
+    return row
+
+
+def _op_anchors(payload: dict) -> dict:
+    """固定形象采集区总览：谁在、在哪、多大的脸。"""
+    rows = [_anchor_report(n, s) for n, s in ANCHORS.items()]
+    missing = [r["file"] for r in rows if not r["ok"]]
+    return {
+        "ok": not missing,
+        "op": "anchors",
+        "contract": "出图/出片一律从这里的锚脸取脸（保脸），禁止随机脸",
+        "count": len(rows),
+        "anchors": rows,
+        "missing": missing,
+        "input_dirs": _COMFY_INPUT_DIRS,
+        "how_to_use": "ComfyUI 侧用 LoadImage 选这些文件名；天真侧在 workflow 里用 LoadImage 节点引用同一文件名即可",
+    }
+
+
+def _op_anchor(payload: dict) -> dict:
+    """取一个角色的锚脸（按 role 或 name 或 file 命中）。"""
+    role = str(payload.get("role") or "").strip()
+    name = str(payload.get("name") or "").strip()
+    file_ = str(payload.get("file") or "").strip()
+    if not (role or name or file_):
+        return {"ok": False, "status": "user_error",
+                "detail": "要给 role（女主/男主/反派）或 name（花千牛/夜风/云闲）或 file",
+                "known_roles": sorted({s["role"] for s in ANCHORS.values()}),
+                "known_names": sorted({s["name"] for s in ANCHORS.values()})}
+    hits = []
+    for fn, spec in ANCHORS.items():
+        if file_ and fn != file_:
+            continue
+        if role and spec["role"] != role:
+            continue
+        if name and spec["name"] != name:
+            continue
+        hits.append(_anchor_report(fn, spec))
+    if not hits:
+        return {"ok": False, "status": "user_error", "detail": "没有匹配的锚脸",
+                "known_names": sorted({s["name"] for s in ANCHORS.values()})}
+    ok_hits = [h for h in hits if h["ok"]]
+    return {"ok": bool(ok_hits), "op": "anchor", "matched": len(hits),
+            "anchors": hits, "pick": ok_hits[0] if ok_hits else None}
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 云端执行体（主人令 2026-11-28「我们使用的是云端模型反向调用云端算力来驱动
+# ComfyUI 天真」）：本地只做契约与闸，重活全在云端。
+#   ① t2i_cloud ：把 t2i 节点交给 agnes 云端图像算力
+#   ② direct    ：云端**模型**先当导演（出提示词/参数），再反向调云端**算力**出图
+# 铁律不变：产物过闸才落盘；缺凭据如实回 needs_dependency，不假装出图。
+# ══════════════════════════════════════════════════════════════════════
+_AGNES_CONF_CANDIDATES = [
+    r"C:\Users\ADMIN\Desktop\ComfyUI-aki\ComfyUI-aki-v3.2\ComfyUI\custom_nodes\agnes-cloud\agnes_config.json",
+    r"C:\Users\ADMIN\Documents\deepseek-harness\default-workspace\ComfyUI\custom_nodes\agnes-cloud\agnes_config.json",
+]
+
+
+def _agnes_conf() -> dict:
+    """取 agnes 云端配置：env 优先，其次盘上的 agnes_config.json（不打印 key）。"""
+    base = (os.environ.get("AGNES_BASE_URL") or os.environ.get("GBT_AGNES_BASE") or "").strip()
+    key = (os.environ.get("AGNES_API_KEY") or os.environ.get("GBT_AGNES_KEY") or "").strip()
+    if base and key:
+        return {"base": base.rstrip("/"), "key": key, "src": "env"}
+    for c in _AGNES_CONF_CANDIDATES:
+        p = pathlib.Path(c)
+        if p.is_file():
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+                b = str(d.get("base_url") or "").strip().rstrip("/")
+                k = str(d.get("api_key") or "").strip()
+                if b and k:
+                    return {"base": b, "key": k, "src": str(p)}
+            except Exception:                        # noqa: BLE001
+                continue
+    return {"base": "", "key": "", "src": None}
+
+
+def _agnes_post(path: str, body: dict, timeout: int = 180) -> dict:
+    """调 agnes（OpenAI 兼容）。返回 {ok, data|error, code, ms}。"""
+    import urllib.request
+    import urllib.error
+    conf = _agnes_conf()
+    if not conf["base"] or not conf["key"]:
+        return {"ok": False, "status": "needs_dependency",
+                "missing": ["agnes base_url", "agnes api_key"],
+                "how": "配 AGNES_BASE_URL / AGNES_API_KEY，或放 custom_nodes/agnes-cloud/agnes_config.json"}
+    url = f"{conf['base']}{path}"
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST", headers={
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {conf['key']}",
+    })
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read().decode("utf-8", "replace")
+        return {"ok": True, "data": json.loads(raw), "ms": int((time.time() - t0) * 1000),
+                "base": conf["base"], "conf_src": conf["src"]}
+    except urllib.error.HTTPError as e:
+        try:
+            detail = e.read().decode("utf-8", "replace")[:400]
+        except Exception:                            # noqa: BLE001
+            detail = ""
+        return {"ok": False, "status": "http_error", "code": e.code, "detail": detail,
+                "ms": int((time.time() - t0) * 1000)}
+    except Exception as e:                           # noqa: BLE001
+        return {"ok": False, "status": "unreachable", "detail": f"{type(e).__name__}: {e}",
+                "ms": int((time.time() - t0) * 1000)}
+
+
+def _agnes_image(prompt: str, out: pathlib.Path, model: str = "agnes-image-2.5-flash",
+                 size: str = "1024x1024", quality: str = "") -> dict:
+    """云端出一张图并落盘到 out（不过闸——闸在调用方统一做）。"""
+    import urllib.request
+    body = {"model": model, "prompt": prompt, "size": size, "n": 1}
+    if quality:
+        body["quality"] = quality
+    r = _agnes_post("/images/generations", body)
+    if not r.get("ok"):
+        return r
+    data = r.get("data") or {}
+    item = (data.get("data") or [{}])[0] if isinstance(data.get("data"), list) else {}
+    url = item.get("url") or data.get("url")
+    b64 = item.get("b64_json") or data.get("b64_json") or data.get("image_base64")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if b64:
+            import base64
+            out.write_bytes(base64.b64decode(b64))
+        elif url:
+            req = urllib.request.Request(url, headers={"User-Agent": "gbt-tianzhen/1.0"})
+            with urllib.request.urlopen(req, timeout=180) as resp:
+                out.write_bytes(resp.read())
+        else:
+            return {"ok": False, "status": "bad_response",
+                    "detail": "云端没给 url 也没给 b64", "raw_keys": list(data)[:8]}
+    except Exception as e:                           # noqa: BLE001
+        return {"ok": False, "status": "download_failed", "detail": f"{type(e).__name__}: {e}"}
+    return {"ok": True, "out": str(out), "bytes": out.stat().st_size if out.is_file() else 0,
+            "model": model, "size": size, "ms": r.get("ms"), "remote": r.get("base"),
+            "engine": "cloud", "note": "算力在云端（agnes），本地只落盘与过闸"}
+
+
+def _n_t2i_cloud(inputs: dict, ctx: dict) -> dict:
+    """文生图·云端执行体：agnes 图像算力出图，本地零显存。"""
+    prompt = str(inputs.get("prompt") or "").strip()
+    out = str(inputs.get("out") or "").strip()
+    if not prompt:
+        return {"ok": False, "error": "user_error: 缺少 prompt"}
+    if not out:
+        return {"ok": False, "error": "user_error: 缺少 out 路径"}
+    return _agnes_image(
+        prompt=prompt,
+        out=pathlib.Path(out),
+        model=str(inputs.get("model") or "agnes-image-2.5-flash"),
+        size=str(inputs.get("size") or "1024x1024"),
+        quality=str(inputs.get("quality") or ""),
+    )
+
+
+def _n_direct(inputs: dict, ctx: dict) -> dict:
+    """**云端模型反向调用云端算力**：先让云端 LLM 当导演写图，再叫云端算力出图。
+
+    inputs: intent(要什么画面) / out(落盘路径) / llm? / model? / size?
+    回执把「导演决策」和「出图结果」分开报，方便追是哪一步花的钱。
+    """
+    intent = str(inputs.get("intent") or inputs.get("prompt") or "").strip()
+    out = str(inputs.get("out") or "").strip()
+    if not intent:
+        return {"ok": False, "error": "user_error: 缺少 intent（要什么画面）"}
+    if not out:
+        return {"ok": False, "error": "user_error: 缺少 out 路径"}
+
+    # 🔴 2026-11-28 模型统一同步（主人令）：导演模型跟随当前会话模型。
+    # 优先级：显式 llm 参数 > model_sync 当前会话模型 > 默认 agnes-3.0-flash。
+    # 显式传参保留外部接口切换能力；未 announce 时自动回退默认，不影响既有链路。
+    llm = str(inputs.get("llm") or "").strip()
+    synced_model = ""
+    if not llm:
+        try:
+            from ..model_sync import run as _sync_get
+            _s = _sync_get("get")
+            synced_model = str((_s or {}).get("model") or "").strip()
+        except Exception:
+            synced_model = ""
+    llm = llm or synced_model or "agnes-3.0-flash"
+    model = str(inputs.get("model") or "agnes-image-2.5-flash")
+    size = str(inputs.get("size") or "1024x1024")
+
+    director: dict = {"model": llm, "synced": bool(synced_model) and llm == synced_model}
+    # 第 1 步：云端模型当导演（统一同步）
+    # 🔴 2026-11-28：导演走 cloud_llm（9 provider key 链、自动选当前会话可用模型），
+    #    而不是把「会话模型标识」硬塞给 agnes chat 端点（DSH 内部模型名 agnes 不认）。
+    #    显式 llm 参数时仍走 agnes 端点（保留外部接口直连能力）；否则优先 cloud_llm。
+    sys_prompt = (
+        "你是电影级分镜摄影师。把用户要的画面写成一条可直接送进图像模型的英文提示词："
+        "只写画面（主体/动作/环境/光线/镜头/质感），不要解释、不要引号、不要编号，60 词以内。"
+    )
+    prompt_from_llm = ""
+    director["llm"] = llm
+    explicit_llm = bool(inputs.get("llm"))
+    if not explicit_llm:
+        # 跟随会话模型池：走 cloud_llm 唯一门，自动挑可用模型
+        try:
+            from ..api import run_task as _rt
+            _d = _rt("cloud_llm", {"op": "chat", "prompt": intent, "system": sys_prompt})
+            _inner = (_d or {}).get("result") or _d or {}
+            # run_task 是三层信封：顶层 result → result.result → 能力位真身
+            if isinstance(_inner.get("result"), dict):
+                _inner = _inner["result"]
+            if _inner.get("ok") and _inner.get("reply"):
+                prompt_from_llm = str(_inner["reply"]).strip()[:800]
+                director.update({"ok": True, "prompt": prompt_from_llm,
+                                 "route": "cloud_llm", "used_model": _inner.get("model"),
+                                 "used_provider": _inner.get("provider")})
+        except Exception as e:                       # noqa: BLE001
+            director["cloud_llm_error"] = str(e)[:200]
+
+    if not prompt_from_llm:
+        # 回退：agnes 端点显式模型（外部接口直连 / cloud_llm 不可用）
+        r1 = _agnes_post("/chat/completions", {
+            "model": llm if explicit_llm else "agnes-3.0-flash",
+            "messages": [{"role": "system", "content": sys_prompt},
+                         {"role": "user", "content": intent}],
+            "temperature": 0.7,
+        }, timeout=120)
+        if r1.get("ok"):
+            try:
+                blocks = (r1["data"].get("choices") or [{}])[0].get("message", {}).get("content") or ""
+                director.update({"ok": True, "prompt": str(blocks).strip()[:800],
+                                 "ms": r1.get("ms"), "route": "agnes_direct"})
+            except Exception as e:                   # noqa: BLE001
+                director.update({"ok": False, "detail": f"解析失败: {e}"})
+        elif not director.get("ok"):
+            director.update({"ok": False, "status": r1.get("status"), "detail": r1.get("detail") or r1.get("code")})
+
+    # 导演失败就直接用原话出图（如实标注退化）
+    prompt_for_image = director.get("prompt") or intent
+    if not director.get("ok"):
+        director["fallback"] = "导演步骤失败，改用原话直接出图（已标注退化）"
+
+    # 第 2 步：云端算力出图
+    r2 = _agnes_image(prompt=prompt_for_image, out=pathlib.Path(out), model=model, size=size)
+    if not r2.get("ok"):
+        return {"ok": False, "status": r2.get("status"), "detail": r2.get("detail"),
+                "director": director, "step": "image"}
+
+    return {
+        "ok": True, "node": "direct", "out": r2["out"], "bytes": r2.get("bytes"),
+        "engine": "cloud",
+        "director": director,
+        "image": {k: r2.get(k) for k in ("model", "size", "ms", "remote")},
+        "chain": "云端模型(导演) → 云端算力(出图) → 本地过闸落盘",
+    }
+
+
 NODES = {
     "upscale_4k": {"fn": _n_upscale_4k,
                    "in": ["image", "out", "size?", "resample?", "sharpen?",
@@ -327,6 +780,23 @@ NODES = {
                  "out": ["out"], "writes": True,
                  "desc": "文生图（Qwen-Image-2.1-Turbo · 8 步计划 · 同源 Qwen · 开放权重）"
                          "—— 本机无 CUDA ⇒ 返 needs_dependency；要云"},
+    "t2i_cloud": {"fn": _n_t2i_cloud,
+                  "in": ["prompt", "out", "model?", "size?", "quality?"],
+                  "out": ["out"], "writes": True,
+                  "desc": "文生图·**云端执行体**（agnes 图像算力，本地零显存）—— 真出图，产物过闸"},
+    "direct": {"fn": _n_direct,
+               "in": ["intent", "out", "llm?", "model?", "size?"],
+               "out": ["out"], "writes": True,
+               "desc": "**云端模型反向调用云端算力**：云端 LLM 当导演写提示词 → 云端图像算力出图 → 本地过闸落盘"},
+    "face_lock": {"fn": _n_face_lock,
+                  "in": ["base", "out", "role?", "name?", "face?", "blend?", "min_cos?"],
+                  "out": ["out"], "writes": True,
+                  "desc": "**保脸**：把锚脸贴到底图上（insightface inswapper + LAB 融合），回执带相似度 cos，过线才算成"},
+    "direct_locked": {"fn": _n_direct_locked,
+                      "in": ["intent", "out", "role?", "name?", "blend?",
+                             "min_cos?", "llm?", "model?", "size?"],
+                      "out": ["out"], "writes": True,
+                      "desc": "**保脸出图（一步到位）**：云端导演 → 云端出底图 → 本地贴锚脸 → 过闸；脸永远取自锚脸不漂"},
     "copy": {"fn": _n_copy, "in": ["src", "out"], "out": ["out"], "writes": True,
              "desc": "原样落盘（图里做物化）"},
     "sha": {"fn": _n_sha, "in": ["path"], "out": ["sha256"], "writes": False,
@@ -551,6 +1021,79 @@ def _op_nodes() -> dict:
                                   for k, v in NODES.items()}}
 
 
+def _probe_engine(base: str, timeout: float = 2.5) -> dict:
+    """探一个 ComfyUI HTTP 引擎是否活着（只读）。"""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"{base.rstrip('/')}/system_stats", timeout=timeout) as r:
+            d = json.loads(r.read().decode("utf-8", "replace"))
+        dev = (d.get("devices") or [{}])[0]
+        return {"ok": True, "base": base, "device": dev.get("name"), "type": dev.get("type"),
+                "comfyui": (d.get("system") or {}).get("comfyui_version"),
+                "python": ((d.get("system") or {}).get("python_version") or "").split(" ")[0]}
+    except Exception as e:                             # noqa: BLE001
+        return {"ok": False, "base": base, "why": f"{type(e).__name__}"}
+
+
+def _op_engines(payload: dict) -> dict:
+    """一套契约、两个执行体（主人令 2026-11-28「把 ComfyUI 化为天真原生能力」）。
+
+    · engine=native  ：天真自己的纯 CPU 小算子（不装壳、不要 GPU，永远在位）
+    · engine=aki     ：秋叶整合包 ComfyUI（真前端 + 上千节点，靠 HTTP 提交；CPU 也能跑）
+    · engine=legacy  ：DSH 自带的旧 8188（若在）
+
+    契约是同一份 workflow.json —— 天后端只是"执行体"不同，图不用改。
+    """
+    cand = payload.get("candidates") or [
+        ("aki", "http://127.0.0.1:8189"),
+        ("legacy", "http://127.0.0.1:8188"),
+    ]
+    remote = []
+    for name, base in cand:
+        r = _probe_engine(base)
+        r["engine"] = name
+        remote.append(r)
+
+    # 云端执行体（主线）：探 agnes 可达性与可用模型 —— 只读 GET，不花一分钱
+    conf = _agnes_conf()
+    cloud = {"engine": "cloud", "ok": False, "base": conf.get("base") or None,
+             "conf_src": conf.get("src"), "kind": "remote-api"}
+    if conf.get("base") and conf.get("key"):
+        import urllib.request
+        try:
+            req = urllib.request.Request(f"{conf['base']}/models",
+                                         headers={"Authorization": f"Bearer {conf['key']}"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                md = json.loads(resp.read().decode("utf-8", "replace"))
+            ids = [m.get("id") for m in (md.get("data") or []) if isinstance(m, dict)]
+            cloud.update({
+                "ok": True, "models": len(ids),
+                "image": [i for i in ids if "image" in str(i)],
+                "video": [i for i in ids if "video" in str(i)],
+                "llm": [i for i in ids if ("image" not in str(i) and "video" not in str(i))][:6],
+            })
+        except Exception as e:                        # noqa: BLE001
+            cloud["why"] = f"{type(e).__name__}"
+    else:
+        cloud["why"] = "缺 agnes base_url / api_key"
+
+    return {
+        "ok": True,
+        "op": "engines",
+        "contract": "workflow.json（ComfyUI 节点名/连线语义）—— 图不用改，换执行体即可",
+        "engines": [
+            {"engine": "native", "ok": True, "kind": "in-process",
+             "nodes": len(NODES),
+             "note": "天真原生算子，纯 CPU，零权重零显存，永远在位（传统算法面）"},
+            cloud,
+            *remote,
+        ],
+        "live": ["native"] + (["cloud"] if cloud.get("ok") else []) + [e["engine"] for e in remote if e.get("ok")],
+        "mainline": "cloud —— 主人令：云端模型反向调用云端算力驱动天真；aki/legacy 只是可选的本地前端壳",
+        "note": "native 恒在位；cloud 出重活；aki/legacy 是可选真前端执行体，探测只读不打扰",
+    }
+
+
 def _op_graph(payload: dict) -> dict:
     wf = payload.get("workflow")
     if isinstance(wf, str):
@@ -648,6 +1191,12 @@ def run(payload: dict | None = None) -> dict:
         return _op_replay(payload or {})
     if op == "validate":
         return _op_validate(payload)
+    if op == "engines":
+        return _op_engines(payload or {})
+    if op == "anchors":
+        return _op_anchors(payload or {})
+    if op == "anchor":
+        return _op_anchor(payload or {})
     # R-H997：ComfyUI 节点名是**驼峰**（ImageScale…），而上面把 op 转了小写 ⇒ 单节点直跑全被
     #   fail-closed（实测 2026-10-15）。先按**原样**命中（大小写敏感），再回退到小写表。
     if raw_op in NODES:
@@ -681,11 +1230,6 @@ def cli(argv=None) -> int:
             payload = {"op": argv[0]}
     print(json.dumps(run(payload), ensure_ascii=False, indent=1))
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(cli())
-
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -2115,6 +2659,37 @@ def _n_SplitImageWithAlpha(inputs: dict, ctx: dict) -> dict:
     return {"ok": True, "out": rgb_out, "mask": a_out}
 
 
+def _n_SplitImageChannels(inputs: dict, ctx: dict) -> dict:
+    """ComfyUI 同名一比一：拆 image 成 R/G/B 三张灰度图 + alpha MASK。
+    契约（state/comfyui_object_info.json）：in=[image:IMAGE]，
+    out=[IMAGE(R), IMAGE(G), IMAGE(B), MASK(alpha)]。纯 CPU，PIL 灰度提升，零权重。"""
+    from PIL import Image
+    img, err = _rgba(inputs)
+    if err:
+        return err
+    r, g, b, a = img.split()
+    zero = Image.new("L", img.size, 0)
+    # 多输出：每个通道用 filename_prefix+tag 拼独立路径，避免共用前缀互相覆盖
+    pre = str(inputs.get("filename_prefix") or "").strip()
+
+    def _chan(tag: str, merged):
+        sub = dict(inputs)
+        if pre:
+            p = pathlib.Path(pre)
+            base = p.with_suffix("") if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".bmp") else p
+            sub["filename_prefix"] = str(base) + "_" + tag + ".png"
+        else:
+            sub["filename_prefix"] = "splitchan_" + tag
+        return _save(merged, sub, tag)
+
+    r_out = _chan("R", Image.merge("RGB", (r, zero, zero)))
+    g_out = _chan("G", Image.merge("RGB", (zero, g, zero)))
+    b_out = _chan("B", Image.merge("RGB", (zero, zero, b)))
+    m_out = _chan("MASK", a.convert("RGB"))
+    return {"ok": True, "r": r_out, "g": g_out, "b": b_out, "mask": m_out,
+            "out": r_out, "note": "一比一拆分：R/G/B 灰度图 + alpha MASK，纯 CPU"}
+
+
 def _n_JoinImageWithAlpha(inputs: dict, ctx: dict) -> dict:
     """ComfyUI 同名：RGB + alpha 合成。"""
     from PIL import Image
@@ -2161,6 +2736,9 @@ NODES.update({
     "SplitImageWithAlpha": {"fn": _n_SplitImageWithAlpha, "in": ["image", "out"],
                             "out": ["IMAGE", "MASK"], "writes": True,
                             "desc": "拆 RGB 与 alpha"},
+    "SplitImageChannels": {"fn": _n_SplitImageChannels, "in": ["image", "out"],
+                           "out": ["R", "G", "B", "MASK"], "writes": True,
+                           "desc": "一比一补秋叶：拆 image 为 R/G/B 灰度图 + alpha MASK（纯 CPU）"},
     "JoinImageWithAlpha": {"fn": _n_JoinImageWithAlpha, "in": ["image", "mask", "out"],
                            "out": ["IMAGE"], "writes": True, "desc": "RGB + alpha 合成"},
     "GetImageSize": {"fn": _n_GetImageSize, "in": ["image"], "out": ["width", "height", "size"],
@@ -2218,3 +2796,10 @@ try:
     NODES.update(getattr(_extra_nodes, "NODES", {}) or {})
 except Exception:  # noqa: BLE001
     pass
+
+
+# ── __main__ 放在文件末尾：run() 分派到的 _op_contract/_op_coverage 等
+#    都定义在本行之前，避免 python -m 直接执行时 NameError（原位置在 cli 后，
+#    晚于它的 op 函数还没定义就被调用）。import 方式不受影响。──
+if __name__ == "__main__":
+    raise SystemExit(cli())

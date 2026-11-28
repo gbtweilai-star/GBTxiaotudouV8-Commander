@@ -4,16 +4,17 @@
 主人令 2026-11-02：「写 capability_router 接进 /api/chat：看屏幕、开网页、读写文件、看图四类，
 自动调用万能插并验收」。
 
-一句话：**把一句人话判成四类里的哪一类，再交给万能插真执行**。
-本模块只做两件事 —— 「判类 + 取目标」和「把目标翻译成万能插的 payload」；
-真正执行**一律**走 `api.run_task("omni_plug", payload)`（万能插唯一门：授权、审计、回执都在门里），
-这里不另造第二套执行器、不绕过任何门。
+一句话：**把一句人话判成四类里的哪一类，再交给 GBT万能插真执行**。
+本模块只做两件事 —— 「判类 + 取目标」和「把目标翻译成底层 omni_plug payload」；
+真正执行**一律**先走 `api.run_task("gbt_universal_plug", {"op":"dispatch","payload":...})`，
+再由 GBT万能插转交 `api.run_task("omni_plug", payload)` 唯一门（授权、审计、回执仍在原门里）。
+这是默认主执行器的统一接管，不另造第二套执行器、不改变旧门、不丢 omni_plug 原能力。
 
-四类（不新增能力位，避免动 385/388 注册表锁）：
-  · screen 看屏幕   → omni_plug `app` 插座 `see`（空目标 = 整屏取帧）
-  · web    开网页   → omni_plug `web` 插座 `open`（系统默认浏览器，真打开）
-  · file   读写文件 → omni_plug `file` 插座 `read` / `write`（写面仍受万能插 WRITE_ROOTS 收口）
-  · image  看图     → omni_plug `universal` 插座 `view`（现场判类为图片，走本机视觉）
+四类（不新增能力位，避免改动原四类契约）：
+  · screen 看屏幕   → 原生 `vision_loop.look`（UIA + OCR + 视觉块；操作闭环走 vision_loop.loop）
+  · web    开网页   → GBT万能插 dispatch → omni_plug `web` 插座 `open`（系统默认浏览器，真打开）
+  · file   读写文件 → GBT万能插 dispatch → omni_plug `file` 插座 `read` / `write`（写面仍受 WRITE_ROOTS 收口）
+  · image  看图     → GBT万能插 dispatch → omni_plug `universal` 插座 `view`（现场判类为图片，本机视觉）
 
 口径（写死，可复核）：
   ① **只接祈使/任务句**：带「吗 / 呢 / ？ / 怎么 / 如何 / 会不会…」又没有「帮我 / 请 / 给我 / 现在…」
@@ -35,7 +36,8 @@ ROOT = Path(__file__).resolve().parent.parent
 ROUTER_ID = "capability_router"
 INTENTS = ("screen", "web", "file", "image")
 INTENT_LABELS = {"screen": "看屏幕", "web": "开网页", "file": "读写文件", "image": "看图"}
-OMNI_KIND = "omni_plug"
+OMNI_KIND = "gbt_universal_plug"
+OMNI_INNER_KIND = "omni_plug"
 
 # ── 关键词（人话侧；命中即候选，最后按命中数 + 优先级定类）────────────────────
 SCREEN_KW = ("看屏幕", "看看屏幕", "看一下屏幕", "看看屏", "看下屏幕", "看一眼屏幕",
@@ -441,10 +443,25 @@ def _trim(obj, depth: int = 0):
 
 
 def _dispatch(payload: dict) -> dict:
-    """**唯一执行口**：run_task(kind="omni_plug", payload)。授权/审计/回执都在门里。"""
+    """**唯一执行口**：先进入 GBT万能插，再转底层 omni_plug 唯一门。
+
+    D1（2026-11-26）：对话四类路由不再直接点底层 omni_plug；统一先经
+    `gbt_universal_plug op=dispatch`。它只转发原 payload，原有 socket/op 能力和
+    policy 作用域门保持不变，真实动作仍由 omni_plug 门裁决。
+    """
     try:
         from . import api as _api
-        return _api.run_task(OMNI_KIND, payload, safe=True)
+        outer = _api.run_task(OMNI_KIND, {"op": "dispatch", "payload": payload}, safe=True)
+        layer = outer.get("gbt_result") if isinstance(outer, dict) else None
+        layer = layer if isinstance(layer, dict) else outer
+        inner = layer.get("result") if isinstance(layer, dict) else None
+        # dispatch 的结果就是旧 api.run_task("omni_plug") 信封；还原旧回执形状，
+        # 让 capability_router 的门判定/摘要/字段保持兼容。
+        if isinstance(inner, dict) and (inner.get("kind") == OMNI_INNER_KIND or
+                                        isinstance(inner.get("gbt_result"), dict)):
+            return inner
+        return outer if isinstance(outer, dict) else {"ok": False, "kind": OMNI_KIND,
+                                                       "error": "GBT万能插回执形状异常"}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "kind": OMNI_KIND,
                 "error": "%s: %s" % (type(exc).__name__, str(exc)[:160]), "result": {}}
@@ -557,6 +574,47 @@ def execute(route: dict) -> dict:
                 "error": "user_error: %s" % str(exc)[:240],
                 "text": "没执行：%s" % str(exc)[:240],
                 "via": ROUTER_ID, "ms": int((time.time() - t0) * 1000)}
+
+    # 🔴 D2：屏幕默认走原生视觉观察（vision_loop.look），而不是旧的一帧截图快捷腿。
+    # 这条是 observe-only，所以不启动手；需要实际 GUI 操作时由 vision_loop.loop 完成
+    # look→think→act→verify 同拍闭环（Codex 动态工具 gbt_native_vision）。
+    if intent == "screen":
+        try:
+            from . import api as _api
+            _env = _api.run_task("vision_loop", {"op": "look"})
+            _layer = _env.get("gbt_result", _env) if isinstance(_env, dict) else {}
+            _res = _layer.get("result") if isinstance(_layer, dict) else None
+            _res = _res if isinstance(_res, dict) else {}
+            _raw = _res.get("raw") if isinstance(_res.get("raw"), dict) else {}
+            _path = (_res.get("screenshot") or _raw.get("path") or _raw.get("image_path") or
+                     ((_raw.get("ocr") or {}).get("path") if isinstance(_raw.get("ocr"), dict) else ""))
+            _frames = [str(x) for x in (_raw.get("frames") or _raw.get("paths") or []) if x]
+            if _path and not _frames:
+                _frames = [str(_path)]
+            _look = {"ok": bool(_res.get("ok")), "path": str(_path or ""),
+                     "frames": _frames, "window": _res.get("window") or _raw.get("window"),
+                     "size": _res.get("size") or _raw.get("size"),
+                     "来源": _res.get("来源"), "why": _res.get("为什么"),
+                     "nodes": _res.get("nodes") or []}
+            _has_pixels = bool(_path or _frames)
+            _ok = bool(_env.get("status") == "ok" and _res.get("ok"))
+            return {"ok": _ok, "handled": True, "intent": "screen", "action": "look",
+                    "label": INTENT_LABELS["screen"], "route": _trim(route),
+                    "call": {"kind": "vision_loop", "payload": {"op": "look"}},
+                    "capability": {"看": _look},
+                    "text": ("原生视觉观察完成" if _ok and _has_pixels else
+                             ("原生视觉看到了结构，但没有可供模型读取的帧路径" if _ok else str(_res.get("为什么") or _env.get("error") or "原生视觉不可用"))),
+                    "via": "vision_loop", "lane": "native_vision" if _has_pixels else "native_scene",
+                    "degraded": not _has_pixels,
+                    "ms": int((time.time() - t0) * 1000)}
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "handled": True, "intent": "screen", "action": "look",
+                    "route": _trim(route), "error": "native_vision_error: %s: %s"
+                    % (type(exc).__name__, str(exc)[:160]),
+                    "text": "原生视觉观察失败：%s" % str(exc)[:160],
+                    "via": "vision_loop", "degraded": True,
+                    "ms": int((time.time() - t0) * 1000)}
+
     envelope = _dispatch(payload)
     receipt = _unwrap(envelope.get("result") if isinstance(envelope, dict) else {})
     envelope_ok = bool(envelope.get("ok", False))
@@ -569,18 +627,12 @@ def execute(route: dict) -> dict:
         "action": route.get("action"),
         "label": INTENT_LABELS.get(intent),
         "route": _trim(route),
-        "call": {"kind": OMNI_KIND, "payload": payload},
+        "call": {"kind": OMNI_KIND, "payload": {"op": "dispatch", "payload": payload}},
         "capability": _trim(receipt),
         "text": _summarize(route, receipt),
         "via": ROUTER_ID,
         "ms": int((time.time() - t0) * 1000),
     }
-    if intent == "screen":
-        # 2026-11-07: single frame is fallback only; default lane is native realtime
-        # (state/vision-policy.json). Never present this as the realtime chain.
-        out["lane"] = "single_frame_fallback"
-        out["degraded"] = True
-        out["policy"] = "state/vision-policy.json"
     if not ok:
         out["error"] = str(envelope.get("error") or _why(receipt))[:300]
         for k in ("denied", "missing", "how_to_grant"):
@@ -609,20 +661,20 @@ def capabilities() -> dict:
         "name": "capability_router",
         "intents": [
             {"intent": "screen", "label": "看屏幕",
-             "omni": {"op": "run", "socket": "app", "do": "see"},
-             "scopes": ["desktop_control", "privacy_read"]},
+             "executor": "vision_loop.look（原生视觉观察；操作闭环用 gbt_native_vision / vision_loop.loop）",
+             "scopes": ["按 vision_loop 实际 op 判定"]},
             {"intent": "web", "label": "开网页",
              "omni": {"op": "run", "socket": "web", "do": "open"},
-             "scopes": ["desktop_control", "privacy_read"]},
+             "scopes": ["按 omni_plug 现场判类"]},
             {"intent": "file", "label": "读写文件",
              "omni": {"op": "run", "socket": "file", "do": "read|write"},
-             "scopes": ["filesystem_write（仅写）"]},
+             "scopes": ["按 omni_plug 现场判类（写面受 WRITE_ROOTS 收口）"]},
             {"intent": "image", "label": "看图",
              "omni": {"op": "universal", "do": "view"},
-             "scopes": ["读类（本机视觉，无写面）"]},
+             "scopes": ["按 omni_plug 现场判类"]},
         ],
         "handled_false": "四类之外 / 像提问的句子 ⇒ 交回对话模型",
-        "executor": "api.run_task(kind='omni_plug') —— 万能插唯一门",
+        "executor": "screen=vision_loop 原生视觉；web/file/image=GBT万能插 dispatch → omni_plug 唯一门"
     }
 
 

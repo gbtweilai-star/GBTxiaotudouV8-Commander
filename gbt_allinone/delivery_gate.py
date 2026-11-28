@@ -92,12 +92,39 @@ def _log(rec: dict) -> None:
 
 
 def _load_sweep() -> dict:
-    if not SWEEP_LEDGER.is_file():
-        return {}
-    try:
-        return json.loads(SWEEP_LEDGER.read_text(encoding="utf-8"))
-    except ValueError:
-        return {}
+    """读全量扫账。
+
+    🔴 2026-11-28 根因修复（真 bug，两处说法不一致）：
+      本函数原来只读 `SWEEP_LEDGER = state/caps-sweep-20261009.json`
+      —— 那是**带日期的固定快照**，早就被替换/删掉了（实测 `is_file()` 为 False）。
+      而 `tools/codex-scripts/caps_sweep.py` 实际写的是**活账** `.scratch/_caps_sweep.jsonl`（行式）。
+      ⇒ 闸永远报「没有全量扫账」，哪怕刚扫完 168KB。这属于本仓最恨的「两处说法不一致」。
+      修法：**优先读活账 jsonl**（转成 {"逐位": {kind: row}}），旧 JSON 快照仅作回退。
+    """
+    live = _ROOT / ".scratch" / "_caps_sweep.jsonl"
+    if live.is_file():
+        rows = {}
+        try:
+            for line in live.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict) and row.get("kind"):
+                    rows[str(row["kind"])] = row
+        except Exception:                                        # noqa: BLE001
+            rows = {}
+        if rows:
+            return {"source": str(live), "逐位": rows, "total": len(rows)}
+    if SWEEP_LEDGER.is_file():
+        try:
+            return json.loads(SWEEP_LEDGER.read_text(encoding="utf-8"))
+        except ValueError:
+            return {}
+    return {}
 
 
 def verdict_of(kind: str) -> dict:

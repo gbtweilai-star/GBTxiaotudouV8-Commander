@@ -1,0 +1,16 @@
+{
+    "mcpServers": {
+        "adp": {
+            "command": "C:\\Python312\\python.exe",
+            "args": [
+                "C:\\Users\\ADMIN\\Desktop\\GBTxiaotudouV8-Commander\\gbt_allinone\\deepseek_key.py",
+                "inject",
+                "--profile",
+                "adp",
+                "--",
+                "adp-mcp-server"
+            ],
+            "env": {}
+        }
+    }
+}

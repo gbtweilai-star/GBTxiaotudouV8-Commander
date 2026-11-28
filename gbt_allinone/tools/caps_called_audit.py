@@ -167,6 +167,23 @@ CAP_TYPES = {
     "omni_arm": "external",
     # 2026-10-19 触手操控臂：同上，只经 `cap tentacle_arm` 进。
     "tentacle_arm": "external",
+    # ── 2026-11-28 分类补齐（不是放宽判据，是**按真实类型归类**）──────────────
+    # 这 13 位都被误判成 internal（默认值）而报成"孤儿"。实际它们都有**自己的 op 契约**
+    # （schema/run/status/... ），是**给人/AI/API 直接调的入口**，框架内部模块本就不该 import 它们。
+    # 判据口径见本文件 CAP_TYPE_CN：「入口型（给人/API 用）」不报孤儿是设计本意。
+    "browser_native": "external",      # Nanobrowser 原生能力位：开网页/抓页面/点按钮，只经 cap 进
+    "chain_kernel": "external",        # 七步链唯一执行路径 op=run，入口
+    "code_graph": "external",          # 代码知识图谱查询，入口
+    "email_cap": "external",           # = coze_mail 的审计别名，通信域入口
+    "pro_director": "external",        # 职业导演（短剧分镜），入口
+    "ref3d": "external",               # 参考图→3D 交互页，入口
+    "remote_controller": "external",   # 远控授权内核（远端点击同意），入口
+    "semantic_match": "external",      # 中文语义匹配（bge-small-zh），入口
+    "t2i_agnes": "external",           # Agnes 生图，入口
+    "video_hub": "external",           # 视频舱只读编目，入口
+    "viral_forge": "external",         # 爆款拆解·克隆配方，入口
+    "voice_settings": "external",      # 语音设置契约 op=schema/validate/resolve，入口
+    "voice_stream": "external",        # 流式语音 op=schema/start/chunk/end，入口
 }
 DEFAULT_TYPE = "internal"
 CAP_TYPE_CN = {"internal": "内调型（给别的模块用）", "external": "入口型（给人/API 用）"}

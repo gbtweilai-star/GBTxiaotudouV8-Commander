@@ -247,15 +247,27 @@ def cloud_recognize(image=None, prompt="描述这张图片"):
     from .security import ai_audit as _audit
     from .security import policy as _policy
     try:
-        pil = _img_bytes_to_pil(image) if image is not None else None
-        if pil is None:
-            return {"ok": False, "error": "cloud_recognize 需要 image 参数"}
-        buf = _io.BytesIO()
-        pil.save(buf, format="PNG")
-        b64 = base64.b64encode(buf.getvalue()).decode()
+        # 🔴 2026-11-26 转化保真：原版字节直传，不再 `_img_bytes_to_pil().convert("RGB")`
+        #    + 无条件重编码 PNG —— 那样会丢 alpha、丢原版编码、放大 4K 图。
+        #    走 media_fidelity.payload：按魔数给 MIME、原字节直传、只超限才降采样且标 degraded。
+        from . import media_fidelity as _mf
+        if isinstance(image, (bytes, bytearray)):
+            pl = _mf.payload(bytes(image))
+        elif hasattr(image, "read"):                 # 文件对象：保留兼容入口
+            pl = _mf.payload(image.read())
+        else:
+            pl = _mf.payload(image)                  # str/path/base64：保真模块自己认
+        if not pl.get("ok"):
+            return {"ok": False, "status": pl.get("status"),
+                    "error": "图像保真转化失败: %s" % str(pl.get("error"))[:160]}
+        data_url = pl.get("data_url") or ""
+        if not data_url:
+            # 视频等非图片入图：cloud 这条 chat 口只收图，如实报（视频走 understand_video 抽帧）
+            return {"ok": False, "status": "unsupported_media",
+                    "error": "cloud_recognize 只收图片；视频请用 understand_video（抽帧）"}
         body = {"model": model, "messages": [{"role": "user", "content": [
             {"type": "text", "text": prompt},
-            {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
+            {"type": "image_url", "image_url": {"url": data_url}},
         ]}]}
         url = base.rstrip("/") + "/chat/completions"
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
@@ -278,7 +290,13 @@ def cloud_recognize(image=None, prompt="描述这张图片"):
         out = {"ok": True, "backend": "cloud", "via": backend.get("via"),
                "provider": backend.get("provider"), "model": model,
                "key_id": backend.get("key_id"), "key_masked": backend.get("key_masked"),
-               "description": data["choices"][0]["message"]["content"]}
+               "description": data["choices"][0]["message"]["content"],
+               # 🔴 保真读数：喂给模型的是不是原版字节、有无降级，调用方可核对。
+               "fidelity": {"lossless": pl.get("lossless"),
+                            "sha256_original": pl.get("sha256_original"),
+                            "sha256_sent": pl.get("sha256_sent"),
+                            "degraded": pl.get("degraded"),
+                            "mime": pl.get("mime")}}
         guard = assert_no_plaintext(out, where="cloud_recognize.return")
         return out if guard.get("ok") else {
             "ok": False, "denied": True, "rule": guard["rule"], "why": guard["why"]}

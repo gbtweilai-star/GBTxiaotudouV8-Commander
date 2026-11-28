@@ -1,4 +1,4 @@
-﻿# camera-winrt-record-loop.ps1 — WinRT 连续录制 1s 小段（实时性靠 chunk）
+# camera-winrt-record-loop.ps1 — WinRT 连续录制 1s 小段（实时性靠 chunk）
 param(
   [string]$OutDir = "camchunks",
   [int]$Chunks = 3,

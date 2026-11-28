@@ -36,12 +36,50 @@ sys.path.insert(0, r"%s")
 from gbt_allinone import run_task
 kind = sys.argv[1]
 payload = json.loads(sys.argv[2])
+
+# 🔴 2026-11-28 根因修复（又一类假红）：**不是每个位都有 `status` op**。
+#   实测 `ocr` 只支持 read/boxes/lanes ⇒ 固定用 {"op":"status"} 探会拿到
+#   `{ok:false, status:"unknown_op"}`，而且 reason/error 为空（原因在 `known` 列表里），
+#   于是 classify 把它判成「真坏」。book_skill / forge_mastery / music_auto /
+#   offense_ops / pro_director 全是这样被误判的。
+#   ⇒ 自适应：status 不认就**从 known 里挑一个只读 op** 重试。
+#   只读白名单写死，**绝不**挑到写/执行类 op（探测不许有副作用）。
+_READONLY = {"status", "read", "list", "get", "info", "schema", "verify", "report",
+             "where", "peek", "inspect", "describe", "show", "catalog", "ports",
+             "caps", "health", "config", "dump", "stats", "summary", "manifest"}
+
+def _probe(pl):
+    env = run_task(kind, pl)
+    b = env.get("gbt_result", env)
+    res = b.get("result") if isinstance(b, dict) else None
+    if isinstance(res, dict) and isinstance(res.get("result"), dict):
+        inner = res["result"]
+        merged = dict(res)
+        for k in ("ok", "status", "message", "error_class"):
+            merged.setdefault(k, inner.get(k))
+        if inner.get("ok") is not None:
+            merged["ok"] = inner.get("ok")
+        res = merged
+    return env, b, res
+
 env = run_task(kind, payload)
 b = env.get("gbt_result", env)
 res = b.get("result") if isinstance(b, dict) else None
-out = {"kind": kind, "env_status": b.get("status"), "denied": bool(b.get("denied")),
-       "missing_scopes": b.get("missing_scopes") or [],
-       "stamp": b.get("stamp"), "auth_consumed": b.get("auth_consumed")}
+# 自适应重试：只在「不认识这个 op」时发生
+_retried = None
+if isinstance(res, dict) and str(res.get("status") or "") == "unknown_op":
+    _known = [x for x in (res.get("known") or []) if isinstance(x, str)]
+    _cand = next((x for x in _known if x.lower() in _READONLY), None)
+    if _cand:
+        env, b, res = _probe({"op": _cand})
+        _retried = _cand
+
+out = {"kind": kind, "env_status": b.get("status") if isinstance(b, dict) else None,
+       "denied": bool(b.get("denied")) if isinstance(b, dict) else False,
+       "missing_scopes": (b.get("missing_scopes") or []) if isinstance(b, dict) else [],
+       "stamp": b.get("stamp") if isinstance(b, dict) else None,
+       "auth_consumed": b.get("auth_consumed") if isinstance(b, dict) else None,
+       "op_retried": _retried}
 # 有些能力位把内层信封塞在 result 下面（实测 brain_execute）—— 得挖深一层才看得见真错类
 if isinstance(res, dict) and isinstance(res.get("result"), dict):
     inner = res["result"]
@@ -59,12 +97,74 @@ if isinstance(res, dict):
     out["error_class"] = res.get("error_class")
     out["keys"] = sorted(res)[:12]
     # 把「为什么 ok=false」的理由也抓下来 —— 否则报表层分不清「如实否」与「真坏」
-    for k in ("note", "reason_code", "verdict", "why", "message", "blockers", "error",
-              "degraded_reason", "failed", "rules"):
+    # 🔴 2026-11-28 真 bug 修复：这个列表**漏了 `reason` 本身**（最常见的字段名！）。
+    #   实测 book_skill / forge_mastery / music_auto / ocr / offense_ops / pro_director
+    #   全都只回 `{ok, reason, how}` ⇒ 理由抓不到 ⇒ classify 认为"无理由" ⇒ 判「真坏」。
+    #   这六个位其实都在**如实说**（reason 里写着"未知 op: status（支持 read/boxes/lanes）"这类），
+    #   属「要参数」，不是坏。
+    for k in ("reason", "note", "reason_code", "verdict", "why", "message", "blockers",
+              "error", "degraded_reason", "failed", "rules"):
         if res.get(k):
             out["reason"] = str(res.get(k))[:200]
             out["reason_field"] = k
             break
+    # 🔴 2026-11-28 第二层修复：理由**不一定在顶层** —— 实测
+    #   commander 在 `weights.reason`（盘上没有 .gguf）、
+    #   local_llm 在 `health.reason`（本地 LLM 未运行 10061）、
+    #   mirror_scan 在 `checks.<名>.detail`（0 文件）。
+    #   顶层既无 reason 也无 error ⇒ 旧分类一律判「真坏」，三个都在如实说话却被当坏。
+    #   ⇒ 顶层没理由时，**下潜一层**（dict 与 list 都走），把最深处的有理字段捞上来。
+    if not out.get("reason") and isinstance(res, dict):
+        def _dig(o, path="", depth=0):
+            if depth > 3:
+                return None
+            if isinstance(o, dict):
+                for kk in ("reason", "error", "why", "message", "detail", "note"):
+                    v = o.get(kk)
+                    if isinstance(v, str) and v.strip() and v.strip() not in ("无", "-", "ok"):
+                        return path + v.strip()
+                for kk, vv in o.items():
+                    if isinstance(vv, (dict, list)):
+                        r = _dig(vv, path + str(kk) + ".", depth + 1)
+                        if r:
+                            return r
+                # 检查类结构：{check: {ok:false, detail:"..."}}
+                for kk, vv in o.items():
+                    if isinstance(vv, dict) and vv.get("ok") is False:
+                        r = _dig(vv, path + str(kk) + ".", depth + 1)
+                        if r:
+                            return "检查未过 " + path + r
+            elif isinstance(o, list):
+                for vv in o[:5]:
+                    r = _dig(vv, path, depth + 1)
+                    if r:
+                        return r
+            return None
+        deep = _dig(res)
+        if deep:
+            out["reason"] = deep[:200]
+            out["reason_field"] = "nested"
+    # unknown_op 时把 known 带出来（若它在 reason 文本里，也算有理由）
+    if (str(res.get("status") or "") == "unknown_op"
+            or "未知 op" in str(out.get("reason") or "")
+            or "unknown_op" in str(out.get("reason") or "")):
+        out["known_ops"] = [x for x in (res.get("known") or []) if isinstance(x, str)][:12]
+    # 🔴 2026-11-28 第三层：**状态布尔也是理由**。
+    #   实测 lobehub 顶层没有 reason/error，但摆着 `installed:false` + `exe_source:"未找到"`
+    #   —— 那已经说得很清楚了（能力位在、后端没装）。这不是"坏"，是**缺依赖**。
+    #   这里把这类布尔事实记成理由，供 classify 归「缺依赖」。
+    if not out.get("reason") and isinstance(res, dict):
+        for bk in ("installed", "running", "up", "available", "ready", "present"):
+            if res.get(bk) is False:
+                hint = ""
+                for hk in ("exe_source", "exe", "base", "endpoint", "note", "reason", "detail"):
+                    if isinstance(res.get(hk), str) and res.get(hk):
+                        hint = res.get(hk)
+                        break
+                out["reason"] = ("状态布尔 " + bk + "=false") + ((" ｜ " + hint) if hint else "")
+                out["reason_field"] = "state_bool"
+                out["state_bool"] = bk
+                break
 else:
     out["ok"] = None
     out["raw_type"] = type(res).__name__
@@ -85,6 +185,16 @@ def classify(o: dict, timed_out: bool = False) -> str:
     es = str(o.get("env_status") or "")
     if "Traceback" in str(o.get("error", "")):
         return "真坏"
+    # 🔴 2026-11-28 修：`unknown_op` 是「**这个位没有 status op**」，不是它坏了。
+    #   实测 ocr 只支持 read/boxes/lanes；book_skill/forge_mastery/music_auto/
+    #   offense_ops/pro_director 同类。它们原来被判「真坏」纯属**探针选错 op**。
+    #   归「要参数」（要的是**对的 op**），并在账里留 known_ops 供人看。
+    if str(o.get("result_status") or "") == "unknown_op" or "unknown_op" in str(o.get("reason", "")):
+        return "要参数"
+    # 状态布尔（installed/running/up/available/ready/present = false）⇒ 能力在、后端不在
+    #   ⇒ 「缺依赖」，不是「真坏」（实测 lobehub 未装、local_llm 没起都是这一类）。
+    if o.get("state_bool"):
+        return "缺依赖"
     if ec == "user_error" or rs == "user_error" or es == "user_error":
         return "要参数"
     if ec in ("needs_dependency", "unavailable") or o.get("unavailable") or rs == "needs_dependency":

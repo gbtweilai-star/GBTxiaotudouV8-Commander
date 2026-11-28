@@ -64,7 +64,8 @@ def _subsystem(rel: str) -> str | None:
 
 
 SUPPORT_RULES = (
-    ("tests", lambda rel: "/tests/" in rel or rel.startswith("tests/") or rel.endswith("_test.py")),
+    ("tests", lambda rel: "/tests/" in rel or rel.startswith("tests/") or rel.endswith("_test.py")
+     or rel.rsplit("/", 1)[-1] == "conftest.py"),
     ("scripts", lambda rel: rel.startswith("tools/") or "/tools/codex-scripts/" in rel),
     ("docs", lambda rel: rel.startswith("docs/") or rel.endswith(".md")),
     ("examples", lambda rel: rel.startswith("examples/") or rel.startswith("demo")),
@@ -137,6 +138,41 @@ def _dispatch_map() -> tuple[dict, dict]:
     return owner, inline
 
 
+# ── 第三方源码树：**登记 + 量化**后才允许不参与"认领"（2026-11-28 实测账）──
+# 由来：`orphan_n=332` 里 **309 条（93%）落在 `external/nanobrowser-src`** —— 那是
+# Nanobrowser 的第三方源码（该树现读 103974 个代码文件），既不是本仓编写的代码，
+# 也不是"该被某根触手认领"的对象。把它算成孤儿 = **把别人的代码算成我们的死债**，
+# 而 orphan 的口径是"必须 0"，于是一条永远消不掉的假红把真红（剩下 23 个）埋了。
+# 与本仓既有做法一致（`scan_scope.EXTERNAL_CORPORA` 里 `_upstream` / `vendor` / `.shadow-repo`
+# 早就被这样登记）：**每一棵都要写 ≥15 字实质理由，且扫描时逐棵数出跳过了多少**。
+EXTERNAL_CORPORA = {
+    "external/nanobrowser-src":
+        "Nanobrowser 上游源码停放树，第三方编写，仅作蒸馏/改造参考，非本仓代码面",
+    "external/nanobrowser-0.3.0":
+        "Nanobrowser 0.3.0 发布包原样停放，第三方产物，非本仓编写",
+    "external/nanobrowser-dsh-plugin":
+        "Nanobrowser 的 DSH 插件包原样停放，第三方发布物，供接入参考",
+    "external/comfyui":
+        "ComfyUI 侧车脚本停放目录，第三方件，不属本仓能力面",
+    # ⚠️ `external/realesrgan` 不登记：那里只有第三方二进制（评测：0 个代码文件），
+    #    没有任何"本仓代码"需要排除 —— 登记一条**指空**的排除项等于装饰，
+    #    与本仓先例一致（`_legacy_sources` 整树删掉后那条排除项也一并删了）。
+    #    （顺带记一笔：它正是历史 WER 里 `RADAR_PRE_LEAK_64/realesrgan-ncnn-vulkan.exe` 那个 GPU 工具。）
+}
+
+
+def _external_prefix(rel: str) -> str:
+    """这个相对路径落在哪棵第三方树里（"" = 本仓代码面）。
+
+    单独提出来的理由：判据要能**被测试直接钉住**（前缀匹配写错 = 排除失效或误排本仓代码），
+    而且"逐棵登记"这件事得有可断言的落点，不能只活在注释里。
+    """
+    for pre in EXTERNAL_CORPORA:
+        if rel == pre or rel.startswith(pre + "/"):
+            return pre
+    return ""
+
+
 def _walk() -> list[pathlib.Path]:
     out = []
     for dirpath, dirnames, filenames in os.walk(ROOT):
@@ -198,6 +234,15 @@ def scan() -> dict:
     files = _walk()
     rels = [str(p.relative_to(ROOT)).replace("\\", "/") for p in files]
 
+    # 第三方树只跳过、不静默：逐棵计数，数出来的东西才叫"登记"
+    kept, skipped_ext = [], {}
+    for p, rel in zip(files, rels):
+        pre = _external_prefix(rel)
+        if pre:
+            skipped_ext[pre] = skipped_ext.get(pre, 0) + 1
+        else:
+            kept.append((p, rel))
+
     by_file: dict[str, list] = {}
     for name, mods in disp.items():
         for m in mods:
@@ -205,7 +250,7 @@ def scan() -> dict:
 
     rows, orphan = [], []
     support_n = 0
-    for p, rel in zip(files, rels):
+    for p, rel in kept:
         stem = p.stem
         base = next((stem[: -len(s)] for s in SUFFIXES if stem.endswith(s)), stem)
         owners = list(by_file.get(rel, []))
@@ -246,6 +291,95 @@ def scan() -> dict:
             orphan.append(rel)
             rows.append({"file": rel, "owners": [], "why": "无归属", "class": "orphan"})
 
+    # ── 反向 import 认领（2026-11-28 补的对称规则）──
+    # 原口径只认一个方向：「这个文件 import 了某个能力位 ⇒ 该能力位拥有它」。
+    # 于是**被框架代码 import 的辅助包永远无主** —— 实测：`caps/console_vision/console_vision.py`
+    # 被 `gbt_allinone/tentacle/omni_read.py` 5 处 import，只因为 "console_vision" 不是能力位名，
+    # 就被判成孤儿。方向反了而已，补上对称那一半：**谁 import 它，谁的主人就认它**。
+    # 边界三条：① 只对"否则就是孤儿"的文件生效（不抢已有的 owned/support 判定）；
+    # ② 只认 `gbt_allinone/` 内的导入方（本仓框架代码），且导入方自己必须有主；
+    # ③ 太泛的文件名（`__init__` / `main` / `server` …）不按名字反查 —— 那必然误认领。
+    _TOO_GENERIC = {"__init__", "conftest", "main", "server", "plugin", "pack", "build",
+                    "index", "setup", "app", "cli", "utils", "config"}
+    if any(r["class"] == "orphan" for r in rows):
+        owner_by_rel = {r["file"]: r["owners"] for r in rows
+                        if r["class"] in ("owned", "subsystem", "core") and r["owners"]}
+        fw_texts = {}
+        _SELF = "gbt_allinone/tentacle/trunk_cover.py"
+        for p, rel in kept:
+            if not rel.startswith("gbt_allinone/") or p.suffix.lower() != ".py":
+                continue
+            # 🔴 2026-11-28 实测抓到的自指假阳性：本模块**自己的注释**里写了一串路径样例
+            #   （`deploy/cloud-10` / `plugins/dsh` / `caps/console_vision`），
+            #   于是"被 2 处现读"命中的是**它自己**和**判据文件**，把 plugins/* 全认成了有主。
+            #   证据：那一轮 `why=路径引用：被 2 处现读（plugins/dsh）`，owners 里赫然是
+            #   `['trunk_cover','tentacle']` —— 自己认自己。
+            #   所以：**排除本文件**（自指）+ **排除 tests/**（判据不是生产面）。
+            if rel == _SELF or "/tests/" in rel:
+                continue
+            if rel in owner_by_rel:
+                try:
+                    fw_texts[rel] = p.read_text(encoding="utf-8-sig", errors="replace")
+                except OSError:
+                    continue
+        for r in rows:
+            if r["class"] != "orphan":
+                continue
+            stem = pathlib.Path(r["file"]).stem
+            if stem in _TOO_GENERIC:
+                continue
+            needles = ("import " + stem, stem + " import", "caps." + stem)
+            for imp_rel, txt in fw_texts.items():
+                if any(n in txt for n in needles):
+                    r["owners"] = owner_by_rel[imp_rel][:8]
+                    r["why"] = "反向 import：被 %s 引用" % imp_rel
+                    r["class"] = "owned"
+                    break
+
+        # ── 路径引用认领（同样的"谁用它谁认"，但门槛硬：**≥2 个有主的框架文件提到同一目录前缀**）──
+        # 有一类文件是当**路径/落点**用的、不入 import。实测 `deploy/cloud-10`：
+        #   `god_view.py`「可执行的真身是 deploy/cloud-10/mesh.json」·
+        #   `tools/console_pages.py` 现读 mesh.json · `digital_human.py` 的
+        #   `owner_cmd: cd deploy/cloud-10; npx wrangler …` ⇒ 3 处现读/执行，是活的部署面。
+        # 门槛为什么是 2：只提一次多半是注释里的举例（实测 `plugins/dsh` 只被我自己的判据文件提过 1 次
+        # ⇒ 不认领，留红）；≥2 说明有多条真路径在用它。证据不够就留红，不许硬凑。
+        prefixes = {}
+        for r in rows:
+            if r["class"] != "orphan":
+                continue
+            parts = r["file"].split("/")
+            if len(parts) >= 2:
+                prefixes.setdefault("/".join(parts[:2]), []).append(r["file"])
+        for pre, files in prefixes.items():
+            owners, hits = [], 0
+            for imp_rel, txt in fw_texts.items():
+                if pre in txt:
+                    hits += 1
+                    for o in owner_by_rel[imp_rel]:
+                        if o not in owners:
+                            owners.append(o)
+            if hits >= 2 and owners:
+                for r in rows:
+                    if r["class"] == "orphan" and r["file"] in files:
+                        r["owners"] = owners[:8]
+                        r["why"] = "路径引用：被 %d 处现读（%s）" % (hits, pre)
+                        r["class"] = "owned"
+    # 包 `__init__.py` 跟随它的目录：包里其它文件归谁，它就归谁
+    # （`caps/console_vision/__init__.py` 本该跟 `console_vision.py` 一起归 tentacle；
+    #  不跟的话"包"这个整体会被拆成"实现有主、入口无主"，看着像孤儿其实不是）
+    by_dir = {}
+    for r in rows:
+        if r["class"] in ("owned", "subsystem", "core") and r["owners"]:
+            by_dir.setdefault(r["file"].rsplit("/", 1)[0], r["owners"])
+    for r in rows:
+        if r["class"] == "orphan" and pathlib.Path(r["file"]).stem == "__init__":
+            d = r["file"].rsplit("/", 1)[0]
+            if d in by_dir:
+                r["owners"] = by_dir[d][:8]
+                r["why"] = "包 __init__ 跟随目录 %s" % (d or "<root>")
+                r["class"] = "owned"
+    orphan = [r["file"] for r in rows if r["class"] == "orphan"]
+
     caps_with_owner = {n for n, mods in disp.items() if mods}
     states = {n: _cap_state(n, caps) for n in caps}
     caps_no_owner = sorted(n for n in caps if n not in caps_with_owner)
@@ -270,7 +404,11 @@ def scan() -> dict:
             ((n, sum(1 for r in rows if n in r["owners"])) for n in caps_with_owner),
             key=lambda kv: -kv[1])[:20],
         "rows": rows[:2500],
-        "口径": "owned=分派表/同名/import 认领；support=登记类别的支撑件；orphan=两者皆无（必须 0）",
+        "skipped_external": {k: {"files": v, "reason": EXTERNAL_CORPORA[k]}
+                             for k, v in sorted(skipped_ext.items())},
+        "skipped_external_n": sum(skipped_ext.values()),
+        "口径": ("owned=分派表/同名/import 认领；support=登记类别的支撑件；orphan=两者皆无（必须 0）；"
+               "external/third-party 树按 EXTERNAL_CORPORA 登记并逐棵计数跳过，不算孤儿"),
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     tmp = OUT.with_suffix(".tmp")
@@ -296,7 +434,8 @@ def status() -> dict:
     snap = _fresh()
     return {k: snap.get(k) for k in ("files", "owned", "support", "orphan_n", "caps",
                                      "caps_with_owner", "caps_no_owner_n", "cap_coverage",
-                                     "inline_caps_n", "states", "by_owner_top", "at", "口径")}
+                                     "inline_caps_n", "states", "by_owner_top", "at",
+                                     "skipped_external_n", "口径")}
 
 
 def verify(min_cap_coverage: float = 0.99, force: bool = False) -> dict:

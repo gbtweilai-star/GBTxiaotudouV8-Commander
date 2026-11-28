@@ -1741,6 +1741,15 @@ def run(action=None, **params):
                     if len(_ring) > 1:
                         _KG.note_model(_prov, _model_now, ok=True)
                     _KG.note_result(_prov, ok=True)
+                    # 🔴 2026-11-28 模型统一同步：每次成功调用顺手把「实际用的模型」
+                    #    写进 model_sync 真源 —— 天真导演/剪辑自动跟随当前会话实际
+                    #    在用的模型，无需手动 announce。尽力而为，失败不影响主流程。
+                    try:
+                        from .. import model_sync as _ms
+                        _ms.run("set", model=_model_now or _mat["model"],
+                                provider=_prov, source="cloud_llm_live")
+                    except Exception:
+                        pass
                     return {"ok": True, "reply": _reply, "provider": _prov,
                             "model": _model_now or _mat["model"],
                             "lane_free": bool((_lane or {}).get("free")),

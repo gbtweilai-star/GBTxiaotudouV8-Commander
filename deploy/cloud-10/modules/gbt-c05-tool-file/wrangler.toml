@@ -1,0 +1,42 @@
+name = "gbt-c05-tool-file"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+[[services]]
+binding = "gbt-c01-llm-gateway"
+service = "gbt-c01-llm-gateway"
+
+[[services]]
+binding = "gbt-c02-context-compact"
+service = "gbt-c02-context-compact"
+
+[[services]]
+binding = "gbt-c03-uncensored-lane"
+service = "gbt-c03-uncensored-lane"
+
+[[services]]
+binding = "gbt-c04-tool-web"
+service = "gbt-c04-tool-web"
+
+[[services]]
+binding = "gbt-c06-tool-shell"
+service = "gbt-c06-tool-shell"
+
+[[services]]
+binding = "gbt-c07-memory-vector"
+service = "gbt-c07-memory-vector"
+
+[[services]]
+binding = "gbt-c08-memory-local"
+service = "gbt-c08-memory-local"
+
+[[services]]
+binding = "gbt-c09-policy-guard"
+service = "gbt-c09-policy-guard"
+
+[[services]]
+binding = "gbt-c10-observability"
+service = "gbt-c10-observability"
+
+[vars]
+OMNI_WEB = ""   # 本地驱动名（非密钥）

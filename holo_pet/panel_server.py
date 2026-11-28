@@ -788,10 +788,36 @@ class HoloBridge:
     def _ensure_fallback(self) -> None:
         if self._chat is None and ChatClient is not None:
             try:
-                self._chat = ChatClient(self.config)
+                self._chat = ChatClient(self._config_with_dialog_defaults())
             except Exception as exc:  # pragma: no cover - defensive
                 self._last_error = f"备用大脑不可用：{exc}"[:200]
                 self._last_error_safe = safe_last_error(self._last_error)
+
+    def _config_with_dialog_defaults(self) -> dict:
+        """给降级脑（ChatClient）的配置里补上跨对话窗口的硬默认。
+
+        2026-11-26 主人令「所有对话框默认 GBT万能插主执行器 + 原生视觉」。
+        面板主路（Codex）走 `codex_bridge.default_developer_instructions()`；
+        这条降级道是**另一条对话窗口**，也得带同一份纪律。
+
+        为什么不塞进 `chat.persona`：persona 是「人设」，主人可改；
+        纪律是**默认打开**，只能追加不能被 persona 或自定义提示覆盖。
+        所以单独写 `chat.discipline` + `chat.system_prompt` 补充项两条，
+        用户原 persona 原样保留（ChatClient 不在仓内，无法确认它读哪个键，
+        两条都写上＝任一读法都拿得到，键名不认识时它会忽略，不报错）。
+        """
+        cfg = dict(self.config or {})
+        chat = dict(cfg.get("chat") or {})
+        try:
+            from gbt_allinone.dialog_defaults import GBT_DIALOG_DEFAULTS as _D
+        except Exception:                                    # noqa: BLE001
+            _D = ""
+        if _D:
+            chat["discipline"] = _D
+            existing = str(chat.get("system_prompt") or "")
+            chat["system_prompt"] = (existing + "\n\n" + _D).strip() if existing else _D
+        cfg["chat"] = chat
+        return cfg
 
     def _attach_shared(self, wait_seconds: float = 25.0) -> bool:
         """块2：不再自建 app-server，改为挂载路由的共享单例（连接所有权移交）。

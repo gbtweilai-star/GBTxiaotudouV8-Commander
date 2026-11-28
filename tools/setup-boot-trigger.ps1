@@ -1,4 +1,4 @@
-﻿# gbt-capability: sync_guard
+# gbt-capability: sync_guard
 # 开发者：自由的风 · 永久钢印 · 禁止删除
 <#
 setup-boot-trigger.ps1 — 给 GBT-SyncGuard 补"开机触发"（需要管理员）

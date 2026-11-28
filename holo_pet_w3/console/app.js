@@ -1,6 +1,8 @@
 /* GBT小土豆V8 · 认知界面逻辑
  * 数据：优先 /api/data（console-server 现读）；直开 file:// 时退回 window.GBT_CONSOLE。
- * 对话：/api/chat → energy_core.think(context="console-web")（有界窗口 n_ctx + 全量检索，temperature=0 稳定输出）。
+ * 对话：/api/chat → energy_core.think(context="console-web")
+ *   （框架无限上下文 = ring_context 有界窗口 n_ctx + sqlite 全量检索 recall；temperature=0 稳定输出）。
+ *   注：「无限上下文」由框架提供——模型只看一屏、全量历史随时可查（docs/31 §九）。
  */
 (function () {
   "use strict";
@@ -251,7 +253,7 @@
     var b2 = el("div");
     b2.appendChild(el("b", null, "engine"));
     b2.appendChild(document.createTextNode(" · " + ((d.engine && d.engine.weights) || "无") +
-      " · " + (alive ? ("有界窗口 " + ctxOf(d) + " · 全量检索 · temperature=0") : "离线")));
+      " · " + (alive ? ("无限上下文(有界窗口 " + ctxOf(d) + " · 全量检索) · temperature=0") : "离线")));
     eng.appendChild(b2);
     si2.appendChild(eng);
     var cs = $("cog-state");

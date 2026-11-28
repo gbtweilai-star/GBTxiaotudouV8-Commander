@@ -7,7 +7,7 @@
     算子闸门命中 → 只把候选写进 prompt → 免费车道模型说一段「我会去扫描」
 
 模型没有执行权，能力位也没有被调用，于是用户只看到一句空话。本模块补的是中间那一跳：
-**命中安全命令目录 ⇒ 走 `api.run_task` 真执行 ⇒ 把真实回执交回对话。**
+**命中安全命令目录 ⇒ 先由 GBT万能插 op=capability 统一派发 ⇒ 目标能力仍走 `api.run_task` 唯一门 ⇒ 把真实回执交回对话。**
 
 边界：
 
@@ -231,13 +231,28 @@ def _unwrap(env: dict) -> dict:
     return body if isinstance(body, dict) else {}
 
 
+def _run_through_universal_plug(cap: str, params: dict) -> dict:
+    """默认主执行器：通过 GBT万能插统一转到目标能力位，再由目标 run_task 门授权/记账。"""
+    outer = api.run_task("gbt_universal_plug", {
+        "op": "capability", "kind": cap, "payload": dict(params or {})}, safe=True)
+    layer = outer.get("gbt_result") if isinstance(outer, dict) else None
+    layer = layer if isinstance(layer, dict) else outer
+    if isinstance(layer, dict) and layer.get("kind") == "gbt_universal_plug":
+        inner = layer.get("result")
+        if isinstance(inner, dict):
+            return inner
+    # 容错旧测试夹具/旧路由：拿不到包裹层就原样保留，绝不伪造成功。
+    return outer if isinstance(outer, dict) else {"ok": False, "status": "error",
+                                                    "error": "GBT万能插返回形状异常"}
+
+
 def execute(decision: dict) -> dict:
-    """真执行一条已解析的安全命令，回执保留实测耗时与失败三态。"""
+    """真执行一条已解析的安全命令，先经 GBT万能插，回执保留实测耗时与失败三态。"""
     cap = str((decision or {}).get("cap") or "")
     params = dict((decision or {}).get("params") or {})
     t0 = time.perf_counter()
     try:
-        env = api.run_task(cap, params, safe=True)
+        env = _run_through_universal_plug(cap, params)
     except Exception as exc:  # noqa: BLE001
         ms = (time.perf_counter() - t0) * 1000
         return {"ok": False, "cap": cap, "params": params, "ms": round(ms, 1),

@@ -1,0 +1,7 @@
+file 'C:/Users/ADMIN/.agents/skills/novel-video-pipeline/output/九道神龙诀_第1章/clips/clip_01.mp4'
+file 'C:/Users/ADMIN/.agents/skills/novel-video-pipeline/output/九道神龙诀_第1章/clips/clip_02.mp4'
+file 'C:/Users/ADMIN/.agents/skills/novel-video-pipeline/output/九道神龙诀_第1章/clips/clip_03.mp4'
+file 'C:/Users/ADMIN/.agents/skills/novel-video-pipeline/output/九道神龙诀_第1章/clips/clip_04.mp4'
+file 'C:/Users/ADMIN/.agents/skills/novel-video-pipeline/output/九道神龙诀_第1章/clips/clip_05.mp4'
+file 'C:/Users/ADMIN/.agents/skills/novel-video-pipeline/output/九道神龙诀_第1章/clips/clip_06.mp4'
+file 'C:/Users/ADMIN/.agents/skills/novel-video-pipeline/output/九道神龙诀_第1章/clips/clip_07.mp4'

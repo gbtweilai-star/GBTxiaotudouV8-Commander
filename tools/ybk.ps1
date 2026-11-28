@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   万能插（YuanbaoKit · Desktop\超级万能插）HTTP 网关调用器。
 

@@ -516,7 +516,15 @@ def scan(deep: bool = True, h_budget_s: float | None = H_BUDGET_S) -> dict:
             # 🔴 第二刀：预算检查放在**调用之前** —— 超了就不再起新调用。
             #    ⚠️ 它只约束"还能起几发"，**约束不了单发时长**：若哪一位没被量到却要跑几分钟，
             #       这一发仍会冲穿预算。所以 `deadline_hit` 与 `not_probed` 都要如实报出来。
-            if h_budget_s is not None and (time.monotonic() - _h_t0) > float(h_budget_s):
+            #
+            # 🔴 2026-11-28 根因修复（真 bug，不是放宽判据）：
+            #   原来只判 `(now - t0) > h_budget_s`。当 `h_budget_s == 0.0` 时，
+            #   **第一个位**的时间差常常正好是 0.0（同一时钟刻度 / monotonic 精度内）
+            #   ⇒ `0.0 > 0.0` 为 False ⇒ 还是起了 1 发调用（实测 checked=1），
+            #   判据 `test_zero_budget_stops_before_any_call` 当场咬红。
+            #   语义上「0 预算」= **一位都不许跑**，所以必须显式短路，不能只靠差值比较。
+            if h_budget_s is not None and (float(h_budget_s) <= 0.0
+                                           or (time.monotonic() - _h_t0) > float(h_budget_s)):
                 deep_stats["deadline_hit"] = True
                 deep_stats["not_probed"].append(name)
                 continue

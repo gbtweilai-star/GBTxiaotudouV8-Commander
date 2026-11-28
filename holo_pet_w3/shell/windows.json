@@ -1,62 +1,44 @@
 {
- "version": 1,
- "shell": "holo_pet_w3",
- "registry_note": "2026-11-01 面板拆除：只剩认知控制台 + 壳对话页；旧 28 页在 .archive/panels-20261101/",
- "id_convention": "窗口 N 指位置，W<n> 指施工批次（术语表见《holo_pet多窗口架构设计.md》§11.1.1）",
- "windows": [
-  {
-   "id": "console",
-   "title": "GBT小土豆V8 · 认知界面",
-   "role": "main",
-   "file": "../console/index.html",
-   "alwaysOnTop": false,
-   "transparent": false,
-   "frame": true,
-   "resizable": true,
-   "default": {
-    "x": 120,
-    "y": 60,
-    "w": 1440,
-    "h": 900,
-    "visible": true
-   },
-   "note": "唯一主界面（2026-11-01 主人令：28 个旧面板全拆，重做一个干净控制台）。"
-  },
-  {
-   "id": "dsh-chat",
-   "title": "GBT小土豆V8 · 对话",
-   "role": "child",
-   "file": "../shell/connect.html",
-   "alwaysOnTop": false,
-   "transparent": false,
-   "frame": true,
-   "resizable": true,
-   "default": {
-    "x": 180,
-    "y": 90,
-    "w": 1100,
-    "h": 760,
-    "visible": false
-   },
-   "note": "壳自带的连接/对话页（不在被拆的 28 页里）。"
-  },
-  {
-   "id": "desktop-humanoid",
-   "title": "GBT小土豆V8 · 桌面数字人指挥官",
-   "role": "child",
-   "file": "../desktop-humanoid/renderer/index.html",
-   "alwaysOnTop": true,
-   "transparent": true,
-   "frame": false,
-   "resizable": false,
-   "default": {
-    "x": null,
-    "y": null,
-    "w": 420,
-    "h": 560,
-    "visible": true
-   },
-   "note": "桌面常驻 3D 数字人（dh-v7-detail.glb），无边框透明置顶，双击休/醒，能力位绑定桥 127.0.0.1:8799"
-  }
- ]
+  "version": 1,
+  "shell": "holo_pet_w3",
+  "registry_note": "2026-11-01 面板拆除：只剩认知控制台 + 壳对话页；旧 28 页在 .archive/panels-20261101/ | 2026-11-27 移除 desktop-humanoid 幽灵窗(渲染器死链); 旧注册备份 .archive/versions/2026-11-27-bak/windows.json.bak-ghost-window",
+  "id_convention": "窗口 N 指位置，W<n> 指施工批次（术语表见《holo_pet多窗口架构设计.md》§11.1.1）",
+  "windows": [
+    {
+      "id": "console",
+      "title": "GBT小土豆V8 · 认知界面",
+      "role": "main",
+      "file": "../console/index.html",
+      "alwaysOnTop": false,
+      "transparent": false,
+      "frame": true,
+      "resizable": true,
+      "default": {
+        "x": 120,
+        "y": 60,
+        "w": 1440,
+        "h": 900,
+        "visible": true
+      },
+      "note": "唯一主界面（2026-11-01 主人令：28 个旧面板全拆，重做一个干净控制台）。"
+    },
+    {
+      "id": "dsh-chat",
+      "title": "GBT小土豆V8 · 对话",
+      "role": "child",
+      "file": "../shell/connect.html",
+      "alwaysOnTop": false,
+      "transparent": false,
+      "frame": true,
+      "resizable": true,
+      "default": {
+        "x": 180,
+        "y": 90,
+        "w": 1100,
+        "h": 760,
+        "visible": false
+      },
+      "note": "壳自带的连接/对话页（不在被拆的 28 页里）。"
+    }
+  ]
 }

@@ -281,10 +281,27 @@ def _domains_lower() -> set:
 FAMILY_LABELS = frozenset({"domain:docs", "domain:media", "domain:state",
                            "domain:code", "domain:tentacle", "domain:tools"})
 
+# 🔴 2026-11-27 加（补词表层 · 外部工作流/网关通道触手）：
+#   gateway_llm —— 云端反向调用 ComfyUI 的网关触手。主人令「所有连接使用触手实现」
+#   （见 gbt_allinone/tests/test_pro_director_intake.py 契约⑤：gateway-llm 四件资产必须
+#   登记 gateway_llm 触手、note=autobind、bind≥4；boot-selfcheck「职业导演与云端驱动接入」
+#   挂的就是它）。血账（2026-11-26 事件账逐行钉死）：该触手**不是**能力位 kind
+#   （BENIGN_CAPS 无此名）、也不属 domain:<域>/文件类型族 ⇒ 上一会话把 4 件绑进账后
+#   `scan()` 判「触手不在册」4 条（事件账 21:08:53 `ghost_tentacle:4`），把「接线全连通」
+#   （test_wiring_all_tentacles.test_b 直接断言 scan 的 ok）顶红；随后 21:09:17 autobind
+#   的 prune 把 4 行当「不在盘上（转瞬即逝的中间产物）」剪掉（当时文件确实不在盘）——
+#   一箭双雕的回归。修复分两半：① 文件本次已落盘，prune 不再咬；② 词表补这一层
+#   （**不是放宽口径**：2026-09-27 拒收闸拦的是 `status` 那种操作名；gateway_llm 是
+#   设计上存在的触手通道，只是漏登记 —— 与 2026-10-17 给 domain:docs 等补词表同型：
+#   词表缺一层 = 数据没脏）。注意：**不**把它加进 caps_registry —— 那是能力位注册表，
+#   加了会改 435 位计数、红掉通电秒达/触手主干覆盖率判据。它只是账上合法标签。
+EXTRA_TENTACLE_LABELS = frozenset({"gateway_llm"})
+
 
 def _valid_labels() -> set:
-    """账里允许出现的标签 = 能力位 kind ∪ `domain:<域>` ∪ **文件类型族**（三层，一处定义）。"""
-    return _tentacles() | {"domain:" + d for d in _domains()} | FAMILY_LABELS
+    """账里允许出现的标签 = 能力位 kind ∪ `domain:<域>` ∪ **文件类型族** ∪ **外部触手**（四层，一处定义）。"""
+    return (_tentacles() | {"domain:" + d for d in _domains()}
+            | FAMILY_LABELS | EXTRA_TENTACLE_LABELS)
 
 
 def _domain_label(rel: str) -> str:

@@ -106,7 +106,8 @@ class TestExecute(unittest.TestCase):
         finally:
             CD.api.run_task = old
 
-        self.assertEqual(calls, [("page_scan", {"op": "scan"}, True)])
+        self.assertEqual(calls, [("gbt_universal_plug", {
+            "op": "capability", "kind": "page_scan", "payload": {"op": "scan"}}, True)])
         self.assertTrue(ex["ok"], ex)
         self.assertEqual(rec["via"], "commander-dispatch:page_scan")
         self.assertIn("红名单", rec["text"])

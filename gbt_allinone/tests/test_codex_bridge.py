@@ -159,7 +159,11 @@ class TestCodexBridgeTools(unittest.TestCase):
         self.assertIn(cb.GBT_TOOL_PREFLIGHT, names)
         self.assertIn(cb.GBT_TOOL_UNIVERSAL_PLUG, names)
         self.assertIn(cb.GBT_TOOL_TENTACLE, names)
+        self.assertIn(cb.GBT_TOOL_NATIVE_VISION, names)
         self.assertIn(cb.GBT_TOOL_NATIVE_BROWSER, names)
+        universal = next(s for s in specs if s["name"] == cb.GBT_TOOL_UNIVERSAL_PLUG)
+        universal_ops = universal["inputSchema"]["properties"]["op"]["enum"]
+        self.assertTrue({"plug", "ports", "invoke", "autoconnect", "run", "parallel"}.issubset(set(universal_ops)))
         for spec in specs:
             self.assertEqual(spec["type"], "function")
             self.assertIsInstance(spec["description"], str)
@@ -171,6 +175,18 @@ class TestCodexBridgeTools(unittest.TestCase):
     def test_unknown_tool_is_reported_not_raised(self):
         result = cb.execute_gbt_tool("no_such_tool", {})
         self.assertEqual(result["status"], "error")
+
+    def test_legacy_capability_tool_delegates_via_gbt_universal_plug(self):
+        from unittest import mock
+        from gbt_allinone import api
+        marker = {"status": "ok", "kind": "gbt_universal_plug"}
+        with mock.patch.object(api, "run_task", return_value=marker) as patched:
+            out = cb.execute_gbt_tool(cb.GBT_TOOL_CAPABILITY, {
+                "kind": "count_words", "payload": {"text": "a b"}})
+        self.assertEqual(out, marker)
+        self.assertEqual(patched.call_args[0][0], "gbt_universal_plug")
+        self.assertEqual(patched.call_args[0][1], {
+            "op": "capability", "kind": "count_words", "payload": {"text": "a b"}})
 
     def test_tool_success_checks_nested_capability_result(self):
         self.assertFalse(cb._tool_succeeded({
@@ -250,6 +266,84 @@ class TestCodexBridgeTools(unittest.TestCase):
         self.assertEqual(patched.call_args[0][0], "brain_execute")
         self.assertEqual(patched.call_args[0][1]["parallel"], parallel)
 
+    def test_universal_plug_interface_ops_route_to_dynamic_capability(self):
+        from unittest import mock
+        from gbt_allinone import api
+        marker = {"status": "ok", "kind": "gbt_universal_plug"}
+        with mock.patch.object(api, "run_task", return_value=marker) as patched:
+            out = cb.execute_gbt_tool(cb.GBT_TOOL_UNIVERSAL_PLUG, {
+                "op": "plug", "name": "port1", "target": "https://example.com"})
+        self.assertEqual(out, marker)
+        self.assertEqual(patched.call_args[0][0], "gbt_universal_plug")
+        self.assertEqual(patched.call_args[0][1]["op"], "plug")
+
+    def test_native_vision_tool_routes_to_vision_loop(self):
+        from unittest import mock
+        from gbt_allinone import api
+        marker = {"status": "ok", "kind": "vision_loop"}
+        with mock.patch.object(api, "run_task", return_value=marker) as patched:
+            out = cb.execute_gbt_tool(cb.GBT_TOOL_NATIVE_VISION, {
+                "op": "loop", "goal": "点击保存", "expect": "页面出现已保存"})
+        self.assertEqual(out, marker)
+        self.assertEqual(patched.call_args[0][0], "vision_loop")
+        self.assertEqual(patched.call_args[0][1]["op"], "loop")
+        self.assertFalse(patched.call_args[0][1]["dry"])
+        self.assertEqual(patched.call_args[0][1]["expect"], "页面出现已保存")
+
+    def test_native_vision_loop_requires_expected_change_for_real_action(self):
+        out = cb.execute_gbt_tool(cb.GBT_TOOL_NATIVE_VISION, {
+            "op": "loop", "goal": "点击保存", "dry": False})
+        self.assertEqual(out.get("status"), "needs_input")
+        self.assertIn("expect", out.get("missing", []))
+
+    # ── 2026-11-26 正门②：Codex 原生视觉看图片/视频 ──
+    def test_native_vision_tool_exposes_understand_image_video(self):
+        """动态工具契约必须暴露 understand_image/video + path/prompt/max_frames。"""
+        specs = cb.dynamic_tool_specs()
+        spec = [s for s in specs if s.get("name") == cb.GBT_TOOL_NATIVE_VISION]
+        self.assertEqual(len(spec), 1)
+        schema = spec[0]["inputSchema"]
+        enum = schema["properties"]["op"]["enum"]
+        self.assertIn("understand_image", enum)
+        self.assertIn("understand_video", enum)
+        props = schema["properties"]
+        for key in ("path", "prompt", "max_frames", "use_cache"):
+            self.assertIn(key, props, "契约缺 %s" % key)
+        self.assertIn("图片", spec[0]["description"])
+
+    def test_native_vision_understand_image_routes_with_path(self):
+        from unittest import mock
+        from gbt_allinone import api
+        marker = {"status": "ok", "kind": "vision_loop"}
+        with mock.patch.object(api, "run_task", return_value=marker) as patched:
+            out = cb.execute_gbt_tool(cb.GBT_TOOL_NATIVE_VISION, {
+                "op": "understand_image", "path": "C:/pics/a.png",
+                "prompt": "这是什么", "use_cache": False})
+        self.assertEqual(out, marker)
+        self.assertEqual(patched.call_args[0][0], "vision_loop")
+        payload = patched.call_args[0][1]
+        self.assertEqual(payload["op"], "understand_image")
+        self.assertEqual(payload["path"], "C:/pics/a.png")
+        self.assertEqual(payload["prompt"], "这是什么")
+        self.assertFalse(payload["use_cache"])
+
+    def test_native_vision_understand_video_routes_with_path(self):
+        from unittest import mock
+        from gbt_allinone import api
+        with mock.patch.object(api, "run_task", return_value={"status": "ok"}) as patched:
+            cb.execute_gbt_tool(cb.GBT_TOOL_NATIVE_VISION, {
+                "op": "understand_video", "path": "clip.mp4", "max_frames": 8})
+        payload = patched.call_args[0][1]
+        self.assertEqual(payload["op"], "understand_video")
+        self.assertEqual(payload["path"], "clip.mp4")
+        self.assertEqual(payload["max_frames"], 8)
+
+    def test_native_vision_understand_media_requires_path(self):
+        for op in ("understand_image", "understand_video"):
+            out = cb.execute_gbt_tool(cb.GBT_TOOL_NATIVE_VISION, {"op": op})
+            self.assertEqual(out.get("status"), "needs_input", "%s 缺 path 应拒" % op)
+            self.assertIn("path", out.get("missing", []))
+
     def test_tentacle_tool_routes_action_and_status(self):
         from unittest import mock
         from gbt_allinone import api
@@ -305,12 +399,16 @@ class TestCodexBridgeTools(unittest.TestCase):
         self.assertEqual(payload["risk"], 0.8)
 
     def test_developer_instructions_carry_discipline(self):
+        from gbt_allinone.dialog_defaults import GBT_DIALOG_DEFAULTS
         text = cb.default_developer_instructions("你是小土豆")
+        self.assertIn(GBT_DIALOG_DEFAULTS, text)
         self.assertIn("你是小土豆", text)
         self.assertIn("mirror", text.lower())
         self.assertIn("orient", text.lower())
         self.assertIn("gbt_nexus", text)
         self.assertIn("gbt_universal_plug", text)
+        self.assertIn("gbt_native_vision", text)
+        self.assertIn("vision_loop.loop", text)
         self.assertIn("gbt_tentacle", text)
         self.assertIn("gbt_native_browser", text)
         self.assertIn("gbt_mind", text)

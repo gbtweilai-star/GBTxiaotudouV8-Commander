@@ -40,6 +40,8 @@
   ports/list    列出所有已插连接点及其接口签名
   describe      看某个连接点的接口描述符
   invoke        **经 run_task("omni_plug")** 调用已插连接点的某个 op（门照旧）
+  dispatch      兼容入口：把既有 omni_plug payload 经唯一门转发（旧能力不丢，供路由器统一挂 GBT万能插）
+  parallel      触手并发执行：[{kind,payload},...] → 大脑执行层线程池（每项仍过 run_task 唯一门，门照旧）
   autoconnect   现场扫可插面，把能识别的都登记上（只登记，不执行）
   verify        判据自检
 """
@@ -67,7 +69,10 @@ _KIND_OPS = {
     "cmd": ("run",),
     "scheme": ("open",),
     "unix": ("connect",),
+    # 🔴 2026-11-26：图片/视频用原生视觉皮层看（view=understand_image/understand_video），
+    #   不再只是"认得出文件但没执行器"的空壳。
     "image": ("view",),
+    "video": ("view", "watch"),
     # 🔴 2026-11-26：浏览器接管（CDP）—— 人类级操作要的是**真动作**，不是只读读数。
     #   click/type/scroll 这类会改页面状态 ⇒ 门在 browser_control（下游 policy 判，本层不绕）。
     "browser": ("open", "click", "type", "scroll", "key", "drag", "wait", "script"),
@@ -171,6 +176,141 @@ def ports() -> dict:
             "ports": list(ports_d.values())}
 
 
+def dispatch(payload: dict | None = None) -> dict:
+    """保留底层既有 omni_plug 执行器的兼容总线：本层只转发，真执行仍走 omni_plug 唯一门。
+
+    用于让 capability_router/其他入口统一以 GBT万能插为主执行器；不会重新解释或削减
+    原 omni_plug payload，因此旧能力/插座/op 一个不丢，作用域仍由 policy 的 omni_plug 分支判。
+    """
+    p = dict(payload or {})
+    if not p:
+        return {"ok": False, "error": "missing_payload", "note": "dispatch 需要原 omni_plug payload"}
+    from .api import run_task
+    return run_task("omni_plug", p)
+
+
+def parallel(tasks: list | None = None, *, max_workers: int | None = None) -> dict:
+    """触手并发执行：一次派多根触手同时跑，**上限交给设备，代码不设天花板**。
+
+    2026-11-28 主人令：「上线不要设限制，触手本身就是亿万数量，只要设备允许
+    同时亿万触手同步执行都可以」。所以线程池 workers = 任务数（来多少开多少），
+    不再沿用 brain_exec.execute 里的 min(8)；设备扛不住是设备的事，不由代码封顶。
+    只有调用方**显式**传 max_workers 正整数才覆盖（逃生口，默认 None=不设限）。
+
+    每项仍走 run_task 唯一门（门由各自 policy 判），本层只并派、不绕门、不削权限。
+    按 (index, kind) 作 key，允许同名能力多位并发不互相覆盖。
+    """
+    items = [t for t in (tasks or []) if isinstance(t, dict)]
+    if not items:
+        return {"ok": False, "error": "missing_parallel",
+                "note": "parallel 需要非空 tasks=[{kind,payload},...]"}
+    bad = [i for i, t in enumerate(items) if not str(t.get("kind") or "").strip()]
+    if bad:
+        return {"ok": False, "error": "bad_parallel_item", "indexes": bad,
+                "note": "每项都要有 kind（能力位名）"}
+    # workers = 任务数（不设上限）；显式 max_workers 为正整数时按调用方要求覆盖
+    try:
+        mw = int(max_workers) if max_workers is not None else 0
+    except Exception:                                              # noqa: BLE001
+        mw = 0
+    workers = mw if mw > 0 else len(items)
+
+    import time as _t
+    from concurrent.futures import ThreadPoolExecutor
+    from .api import run_task
+    t0 = _t.time()
+    results: dict = {}
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="gbt_tentacle") as pool:
+        futs = {}
+        for i, item in enumerate(items):
+            key = "%d:%s" % (i, str(item.get("kind") or ""))
+            futs[key] = pool.submit(run_task, str(item.get("kind") or ""), item.get("payload") or {})
+        for key, f in futs.items():
+            try:
+                results[key] = f.result()
+            except Exception as e:                                 # noqa: BLE001
+                results[key] = {"status": "error", "message": str(e)[:100]}
+
+    per_ok: dict = {}
+    for key, v in results.items():
+        if isinstance(v, dict):
+            body = v.get("gbt_result", v)
+            per_ok[key] = body.get("status") == "ok" if isinstance(body, dict) else False
+        else:
+            per_ok[key] = False
+    return {"ok": all(per_ok.values()), "op": "parallel",
+            "parallel": len(items), "workers": workers,
+            "results": results, "per_task_ok": per_ok,
+            "elapsed_ms": round((_t.time() - t0) * 1000, 1),
+            "limit_policy": "device_bound" if max_workers is None else "caller_capped",
+            "note": "workers=任务数（上限交给设备，代码不封顶）；每项经 run_task 唯一门，门照旧"}
+
+
+def _monitor_sync_after_run(kind: str = "") -> dict:
+    """万能插跑完一次 ⇒ **默认同步一次多域监控**并把读数固化进台账。
+
+    2026-11-28 主人令：「多域监控默认跟追万能插同步固化好，别每次都要我提醒」。
+    病根是 `omni_monitor` 此前**没有任何 Python 调用方**（只有页面轮询），所以靠人喊。
+    现在焊在唯一门 `capability()` 上：不经人、不经定时器，经万能插就顺带同步。
+
+    两条纪律：① 拖慢不许 —— 内部有节流（默认 20s，`GBT_MONITOR_SYNC_S` 可调），
+    被节流时回执如实写 `skipped=True` + `age_s`，不假装刚采过；
+    ② 失败不许静默 —— 本函数自身异常也返回 `ok=False` + `error` 挂进信封。
+    """
+    try:
+        from . import omni_monitor as _OM
+        r = _OM.sync()
+        r.pop("baseline", None)                 # 落点路径不必每次都塞进回执，台账里有
+        if kind:
+            r["after"] = kind
+        return r
+    except Exception as e:                      # noqa: BLE001
+        return {"ok": False, "after": kind,
+                "error": "%s: %s" % (type(e).__name__, str(e)[:140])}
+
+
+def capability(kind: str, payload: dict | None = None, *, radial: bool = True) -> dict:
+    """把既有框架能力经 GBT万能插统一派发；默认**沿域臂放射伸出**（中心→域臂→能力节）。
+
+    2026-11-26 主人令「触手从万能插向外伸就像手臂一样」：能力不再平铺直派，
+    而是从中心 run_task 出发，沿所属域臂逐节伸到能力节，末端才落目标唯一门。
+    每节留痕（回执带 `radial_path`）；伸不到就如实停在某节，不冒充到达。
+    `radial=False` 是逃生口（测试夹具/循环依赖），退化成旧直派，行为不变。
+    """
+    k = str(kind or "").strip()
+    if not k:
+        return {"ok": False, "error": "missing_kind", "note": "capability 需要能力位名"}
+    if k == "gbt_universal_plug":
+        return {"ok": False, "error": "recursive_dispatch", "note": "禁止万能插自递归"}
+    from .caps_registry import BENIGN_CAPS
+    if k not in BENIGN_CAPS:
+        return {"ok": False, "error": "unknown_capability", "kind": k}
+    from .api import run_task
+
+    radial_path = None
+    if radial:
+        try:
+            from . import radial_dispatch as _RD
+            reach = _RD.reach(k)
+            if not reach.get("ok"):
+                # 能力在册却不在任何域臂上 = 拓扑漏登记，如实报（像手臂伸不到）
+                return {"ok": False, "status": "radial_arm_not_found", "kind": k,
+                        "radial_path": reach.get("path"),
+                        "why": "这根触手不在任何域臂上（拓扑未登记），未执行"}
+            radial_path = reach.get("path")
+        except Exception:                                      # noqa: BLE001
+            radial_path = None                                 # 拓扑模块缺失 → 降级直派，不造假
+
+    out = run_task(k, dict(payload or {}))
+    if radial_path is not None and isinstance(out, dict):
+        out.setdefault("radial_path", radial_path)             # 关节留痕：中心→臂→节
+    if isinstance(out, dict):
+        # 直接调 capability() 的路径（测试/内部）也要同步；经 run() 进来时 run() 层
+        # 的 setdefault 幂等，内部 20s 节流保证不重复采。
+        out.setdefault("monitor_sync", _monitor_sync_after_run(k))
+    return out
+
+
 def invoke(name: str, op: str = "", args: dict | None = None) -> dict:
     """调用已插连接点的某个接口 —— **只转交唯一门 omni_plug，本层不执行**。"""
     ports_d = _load()
@@ -205,6 +345,23 @@ def invoke(name: str, op: str = "", args: dict | None = None) -> dict:
         out.setdefault("ok", (body or {}).get("status") == "ok" if isinstance(body, dict) else False)
         out["port"] = nm
         out["gate"] = "mcp_call（process_execute 门，本层不绕门）"
+        return out
+    # 🔴 2026-11-26：图片/视频连接点的 view 动词 → 原生视觉皮层（万能插原生视觉看图片/视频）
+    #   原来 image 只声明了 "view" 却没接执行器 ⇒ 插上了也调不动（又一个空壳承诺）。
+    #   现在 view = understand_image / understand_video，走同一套云端视觉+本地兜底。
+    if d.get("kind") in ("image", "video"):
+        from .api import run_task as _rt_v
+        _op = "understand_video" if d.get("kind") == "video" or verb in ("watch", "video") \
+            else "understand_image"
+        _vp = {"op": _op, "path": d.get("target") or ""}
+        _vp.update(dict(args or {}))
+        r = _rt_v("vision_loop", _vp)
+        body = r.get("gbt_result", r) if isinstance(r, dict) else r
+        inner = (body or {}).get("result") if isinstance(body, dict) else None
+        out = dict(inner) if isinstance(inner, dict) else (dict(body) if isinstance(body, dict) else {"result": body})
+        out.setdefault("ok", bool(out.get("ok")))
+        out["port"] = nm
+        out["gate"] = "vision_loop/%s（原生视觉读文件，只读无副作用）" % _op
         return out
     # 🔴 唯一出口：转 run_task("omni_plug", op=universal)，门在 policy 现场判类挂作用域
     r = run_task("omni_plug", {"op": "universal", "target": d["target"],
@@ -241,7 +398,12 @@ def autoconnect(targets: list | None = None, deep: bool = False) -> dict:
 
     # 🔴 2026-11-26：融入 MCP 生态 —— 把已配置 MCP 服务器的每个 tool 当作动态连接点登记，
     #   这样"整个 MCP 工具生态"自动成为万能插的接口（invoke 转 mcp_call，门照旧）。
+    # 🔴 2026-11-26 真跑再修：原来**只扫注册表**（state/mcp-servers.json），
+    #   于是「本轮已 connect 上、但没登记进注册表」的 server 一个都进不来
+    #   （实测：本机 connect 了一个真 MCP server ⇒ autoconnect 插了 0 个 mcp 口）。
+    #   修法：**注册表 ∪ 当前会话**两处都扫 —— 登记过的、连着的，都算数。
     mcp_tools = []
+    seen_mcp = set()
     try:
         from .api import run_task as _rt
         ms = _rt("mcp_servers", {})
@@ -258,8 +420,27 @@ def autoconnect(targets: list | None = None, deep: bool = False) -> dict:
                 if isinstance(lst, list):
                     for t in lst:
                         tn = str(t.get("name") if isinstance(t, dict) else t or "")
-                        if tn:
+                        if tn and (srv, tn) not in seen_mcp:
+                            seen_mcp.add((srv, tn))
                             mcp_tools.append((srv, tn))
+    except Exception:                                               # noqa: BLE001
+        pass
+    # 当前**已连接**的会话（不等注册表登记过才算数）
+    try:
+        from .api import run_task as _rt2
+        mt = _rt2("mcp_tools", {})
+        mtb = mt.get("gbt_result", mt) if isinstance(mt, dict) else mt
+        mres = (mtb.get("result") or {}) if isinstance(mtb, dict) else {}
+        sv_map = mres.get("servers") or {}
+        if isinstance(sv_map, dict):
+            for srv, entry in sv_map.items():
+                if not srv or not isinstance(entry, dict):
+                    continue
+                for t in (entry.get("tools") or []):
+                    tn = str((t or {}).get("name") or "") if isinstance(t, dict) else str(t or "")
+                    if tn and (srv, tn) not in seen_mcp:
+                        seen_mcp.add((srv, tn))
+                        mcp_tools.append((srv, tn))
     except Exception:                                               # noqa: BLE001
         pass
 
@@ -299,12 +480,25 @@ def verify() -> dict:
         checks.append({"name": name, "ok": bool(cond), "got": got})
 
     m = _adapter()
-    ck("识别-路径", m.classify("README.md")["kind"] == "path")
+    # 🔴 2026-11-27 修（验收审计抓出）：原用 "README.md" 做样本，但它是**裸文件名且
+    #   当前 cwd 不一定存在** —— 在仓库根过、在 default-workspace 就掉进「裸域名⇒https」，
+    #   verify 变成环境依赖的假红/假绿。改用 "./README.md"（带路径分隔符），
+    #   omni_adapter 第 110 行 `"/" in t` 必进 path 分支，判定与 cwd 无关、确定性。
+    ck("识别-路径", m.classify("./README.md")["kind"] == "path")
     ck("识别-URL", m.classify("https://example.com")["kind"] == "http")
     ck("识别-命令", m.classify("python")["kind"] == "bin")
+    # 🔴 2026-11-26：原生视觉看图片/视频的两条正门要在自检里钉住。
+    ck("识别-图片文件→image", m.classify("a.png")["kind"] == "image")
+    ck("识别-视频文件→video", m.classify("a.mp4")["kind"] == "video")
+    ck("图片有 view 接口", "view" in _KIND_OPS.get("image", ()))
+    ck("视频有 view 接口", "view" in _KIND_OPS.get("video", ()))
     ck("接口生成-有 ops", bool(_descriptor("t", "https://x", {"kind": "http"})["ops"]))
     ck("未接执行器如实标", _descriptor("t", "ws://x", {"kind": "ws"})["executor"] == "not_wired")
     ck("schema 有 ops", "ops" in run("schema"))
+    ck("旧 payload 兼容 dispatch 在位", "dispatch" in run("schema")["ops"])
+    ck("并发 parallel 在 schema ops", "parallel" in run("schema")["ops"])
+    ck("并发空 tasks 拒(fail-closed)", parallel([]).get("ok") is False)
+    ck("并发缺 kind 拒", parallel([{"payload": {}}]).get("ok") is False)
     ck("ports 只读", run("ports")["ok"] is True)
     try:
         plug("")
@@ -316,12 +510,14 @@ def verify() -> dict:
             "sha": hashlib.sha256(str(checks).encode()).hexdigest()[:12]}
 
 
-def run(op: str = "schema", **params):
+def _run_op(op: str = "schema", **params):
+    """单一 op 的实际分派（不含监控同步）——由 run() 包裹。"""
     op = str(op or "schema").lower()
     if op in ("schema", "契约"):
         return {"ok": True, "name": "gbt_universal_plug", "brand": "GBT万能插",
                 "ops": ["schema", "plug", "unplug", "ports", "list", "describe",
-                        "invoke", "autoconnect", "verify"],
+                        "invoke", "dispatch", "parallel", "capability", "radial", "topology", "autoconnect",
+                        "verify", "monitor_sync", "monitor_drift"],
                 "kind_ops": {k: list(v) for k, v in _KIND_OPS.items()},
                 "not_wired": sorted(_NOT_WIRED), "max_ports": MAX_PORTS,
                 "gate": "所有 invoke 转 run_task('omni_plug')，门由 policy 现场判类"}
@@ -338,8 +534,57 @@ def run(op: str = "schema", **params):
         # 动词从 verb/do/op 任一取（op 与外层 op 同名会被 api 展开覆盖，优先用 verb/do）
         verb = str(params.get("verb") or params.get("do") or params.get("op") or "")
         return invoke(str(params.get("name") or ""), verb, params.get("args") or {})
-    if op in ("autoconnect", "auto", "自动插", "scan"):
+    if op in ("dispatch", "execute", "转发"):
+        return dispatch(params.get("payload"))
+    if op in ("parallel", "并发", "并派"):
+        # 默认 None = workers=任务数（上限交设备，不封顶）；只有显式正整数才覆盖
+        mw = params.get("max_workers")
+        return parallel(params.get("parallel") or params.get("tasks"),
+                        max_workers=(int(mw) if mw not in (None, "", 0) else None))
+    if op in ("capability", "run_capability", "能力"):
+        return capability(str(params.get("kind") or ""), params.get("payload") or {},
+                          radial=bool(params.get("radial", True)))
+    if op in ("radial", "放射", "沿臂"):
+        from . import radial_dispatch as _RD
+        return _RD.dispatch(str(params.get("kind") or ""), params.get("payload"))
+    if op in ("topology", "拓扑", "触手拓扑"):
+        from . import radial_dispatch as _RD
+        return _RD.topology()
+    if op in ("autoconnect", "auto", "自动插", "scan"):  
         return autoconnect(params.get("targets"), deep=bool(params.get("deep", False)))
     if op == "verify":
         return verify()
-    raise ValueError("未知 op: %s（schema/plug/unplug/ports/describe/invoke/autoconnect/verify）" % op)
+    if op in ("monitor_sync", "monitor", "多域监控"):
+        # 手动强制同步口：绕过节流立刻采一次并固化（run() 包裹层不会再重复挂，见下）
+        from . import omni_monitor as _OM
+        return _OM.sync(force=bool(params.get("force", True)),
+                        interval_s=params.get("interval_s"))
+    if op in ("monitor_drift", "drift", "多域漂移"):
+        # 与上次固化基线比：新增 / **消失** / 变了 / 新红（只读，不推进台账）
+        from . import omni_monitor as _OM
+        return _OM.drift(top=int(params.get("top", 20) or 20))
+    raise ValueError("未知 op: %s（schema/plug/unplug/ports/describe/invoke/dispatch/"
+                     "parallel/capability/radial/topology/autoconnect/verify/monitor_sync）" % op)
+
+
+# 手动同步类 op —— 自身就是同步动作，包裹层不再重复挂监控
+_SYNC_OPS = {"monitor_sync", "monitor", "多域监控", "monitor_drift", "drift", "多域漂移"}
+
+
+def run(op: str = "schema", **params):
+    """万能插**唯一入口**：任何 op 成功后都默认同步一次多域监控并挂 `monitor_sync`。
+
+    2026-11-28 主人令：「多域监控是主动能力，只要万能插启动她就同步使用，
+    必须同步使用」。此前只在 `capability()` 一处挂 ⇒ 走 `run(plug/invoke/dispatch/
+    verify/...)` 的调用全都不同步，等于靠人喊。现在收口到 run()：
+      · 所有 op 经此一层，成功后统一 `_monitor_sync_after_run`（内部 20s 节流，不拖慢）；
+      · 被节流如实写 `skipped/age_s`，失败 `ok=False` 挂进回执，不静默；
+      · 手动同步 op（monitor_sync/monitor_drift）自身就是同步，不重复挂；
+      · 非 dict 返回（如 verify 里的布尔分支）保持原样，不硬塞字段。
+    """
+    op_key = str(op or "schema").lower()
+    out = _run_op(op, **params)
+    if op_key in _SYNC_OPS or not isinstance(out, dict):
+        return out
+    out.setdefault("monitor_sync", _monitor_sync_after_run(op_key))
+    return out

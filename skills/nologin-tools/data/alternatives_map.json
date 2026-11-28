@@ -1,0 +1,2500 @@
+{
+  "photoshop": [
+    "photopea-com",
+    "photocraft-sailtoworld-com-psd-inspector",
+    "squoosh-app",
+    "tryink-me"
+  ],
+  "canva": [
+    "photopea-com",
+    "excalidraw-com",
+    "carbon-now-sh",
+    "ps-keepmot-com",
+    "printable-tools-lab-pages-dev",
+    "piccollages-com",
+    "textlogo-app",
+    "tryink-me"
+  ],
+  "figma": [
+    "tldraw-com",
+    "excalidraw-com",
+    "app-diagrams-net"
+  ],
+  "miro": [
+    "excalidraw-com",
+    "tldraw-com",
+    "app-diagrams-net"
+  ],
+  "lucidchart": [
+    "app-diagrams-net",
+    "excalidraw-com"
+  ],
+  "drawio": [
+    "app-diagrams-net"
+  ],
+  "zoom": [
+    "meet-jit-si"
+  ],
+  "teams": [
+    "meet-jit-si"
+  ],
+  "acrobat": [
+    "tools-pdf24-org-en",
+    "bytepriva-com-merge-pdf",
+    "tinywow-com"
+  ],
+  "adobe acrobat": [
+    "tools-pdf24-org-en",
+    "bytepriva-com-merge-pdf",
+    "tinywow-com"
+  ],
+  "smallpdf": [
+    "tools-pdf24-org-en",
+    "bytepriva-com-merge-pdf",
+    "tinywow-com",
+    "wordtojpg-app",
+    "pdfinjpgumwandeln-com",
+    "pdfzus-de"
+  ],
+  "ilovepdf": [
+    "tools-pdf24-org-en",
+    "bytepriva-com-merge-pdf",
+    "tinywow-com",
+    "wordtojpg-app",
+    "pdfinjpgumwandeln-com",
+    "pdfzus-de"
+  ],
+  "wetransfer": [
+    "wormhole-app",
+    "pairdrop-net",
+    "tmp-tf"
+  ],
+  "notion": [
+    "dillinger-io",
+    "write-as",
+    "hemingwayapp-com"
+  ],
+  "google docs": [
+    "dillinger-io",
+    "hemingwayapp-com",
+    "write-as",
+    "wordpad-online-com"
+  ],
+  "grammarly": [
+    "languagetool-org",
+    "hemingwayapp-com",
+    "needgohome-netlify-app"
+  ],
+  "audacity": [
+    "audiomass-co",
+    "audiotrimmer-com",
+    "choicervoicer-games"
+  ],
+  "adobe audition": [
+    "audiomass-co",
+    "audiotrimmer-com",
+    "online-tone-generator-com"
+  ],
+  "tinypng": [
+    "squoosh-app",
+    "artboardlab-com",
+    "iformat-io",
+    "pixotter-com",
+    "ignlab-net",
+    "imagecompressortokb-com",
+    "olivez-in-tool-image-compressor",
+    "imgrove-com",
+    "pixeltools-io",
+    "compressto100kb-com",
+    "imageconverttools-app",
+    "image-conversion-com"
+  ],
+  "jwt debugger": [
+    "jwt-io",
+    "bytepane-com"
+  ],
+  "postman": [
+    "jsoncrack-com",
+    "transform-tools",
+    "jsonformatter-org",
+    "hoppscotch-io"
+  ],
+  "docusign": [
+    "tools-pdf24-org-en"
+  ],
+  "bitly": [
+    "til-re",
+    "tmp-tf"
+  ],
+  "airdrop": [
+    "pairdrop-net",
+    "wormhole-app"
+  ],
+  "desktop software": [
+    "til-re",
+    "browserleaks-com",
+    "pairdrop-net",
+    "themeasureofaplan-com"
+  ],
+  "figma figjam": [
+    "excalidraw-com"
+  ],
+  "adobe photoshop": [
+    "photopea-com"
+  ],
+  "pixlr": [
+    "photopea-com"
+  ],
+  "figjam": [
+    "tldraw-com"
+  ],
+  "apple freeform": [
+    "tldraw-com"
+  ],
+  "imageoptim": [
+    "squoosh-app"
+  ],
+  "kraken.io": [
+    "squoosh-app",
+    "tinypng-com"
+  ],
+  "adobe photoshop select subject": [
+    "remove-bg"
+  ],
+  "canva pro background remover": [
+    "remove-bg"
+  ],
+  "photoroom": [
+    "remove-bg",
+    "quickbgcut-com"
+  ],
+  "prowritingaid": [
+    "hemingwayapp-com"
+  ],
+  "microsoft word editor": [
+    "hemingwayapp-com"
+  ],
+  "quillbot": [
+    "languagetool-org"
+  ],
+  "ginger software": [
+    "languagetool-org"
+  ],
+  "typora": [
+    "dillinger-io",
+    "mdconvert-net-zh-markdown-to-word"
+  ],
+  "stackedit": [
+    "dillinger-io"
+  ],
+  "regexbuddy": [
+    "regex101-com"
+  ],
+  "regexr": [
+    "regex101-com"
+  ],
+  "local terminal grep/sed": [
+    "regex101-com"
+  ],
+  "mdn compatibility tables": [
+    "caniuse-com"
+  ],
+  "browserstack": [
+    "caniuse-com"
+  ],
+  "local manual browser testing": [
+    "caniuse-com"
+  ],
+  "dash (macos)": [
+    "devdocs-io"
+  ],
+  "zeal": [
+    "devdocs-io"
+  ],
+  "devhints": [
+    "devdocs-io"
+  ],
+  "ray.so": [
+    "carbon-now-sh"
+  ],
+  "snappify": [
+    "carbon-now-sh"
+  ],
+  "manual ide screenshots": [
+    "carbon-now-sh"
+  ],
+  "sublime text json plugins": [
+    "jsonformatter-org"
+  ],
+  "paid developer formatting suites": [
+    "jsonformatter-org"
+  ],
+  "adobe acrobat pro": [
+    "tools-pdf24-org-en"
+  ],
+  "kapwing": [
+    "tinywow-com",
+    "ezgif-com",
+    "whatthegif-com",
+    "www-allsubconverter-com",
+    "video-size-reducer-com"
+  ],
+  "forest app": [
+    "pomofocus-io"
+  ],
+  "toggl track": [
+    "pomofocus-io",
+    "countlink-app",
+    "productivitytimer-com",
+    "taimaa-net"
+  ],
+  "be focused": [
+    "pomofocus-io"
+  ],
+  "specialized math desktop software": [
+    "omnicalculator-com"
+  ],
+  "custom excel financial sheets": [
+    "omnicalculator-com"
+  ],
+  "paid engineering calculators": [
+    "omnicalculator-com"
+  ],
+  "adobe photoshop save for web": [
+    "ezgif-com"
+  ],
+  "giphy gif maker": [
+    "ezgif-com",
+    "whatthegif-com"
+  ],
+  "garageband": [
+    "audiotrimmer-com"
+  ],
+  "cloudconvert": [
+    "convertio-co",
+    "iformat-io",
+    "ignlab-net",
+    "utilbear-com",
+    "formatdrop-com",
+    "artboardlab-com",
+    "pixeltools-io",
+    "imageconverttools-app",
+    "video-size-reducer-com",
+    "image-conversion-com"
+  ],
+  "handbrake": [
+    "convertio-co",
+    "video-size-reducer-com"
+  ],
+  "zamzar": [
+    "convertio-co",
+    "wordtojpg-app"
+  ],
+  "identity guard": [
+    "haveibeenpwned-com"
+  ],
+  "experian identityworks": [
+    "haveibeenpwned-com"
+  ],
+  "paid breach monitoring services": [
+    "haveibeenpwned-com"
+  ],
+  "10minutemail": [
+    "temp-mail-org"
+  ],
+  "guerrilla mail": [
+    "temp-mail-org"
+  ],
+  "mailinator": [
+    "temp-mail-org"
+  ],
+  "cover your tracks (eff)": [
+    "privacytests-org"
+  ],
+  "browserleaks": [
+    "privacytests-org",
+    "coveryourtracks-eff-org",
+    "www-whatsmyiplive-com"
+  ],
+  "commercial vpn marketing tests": [
+    "privacytests-org"
+  ],
+  "microsoft excel power query": [
+    "csvjson-com"
+  ],
+  "custom python pandas scripts": [
+    "csvjson-com"
+  ],
+  "commercial etl converters": [
+    "csvjson-com"
+  ],
+  "postman visualizer": [
+    "jsoncrack-com"
+  ],
+  "json hero": [
+    "jsoncrack-com"
+  ],
+  "standard json tree formatters": [
+    "jsoncrack-com"
+  ],
+  "excel export macros": [
+    "tableconvert-com"
+  ],
+  "latex table generators": [
+    "tableconvert-com"
+  ],
+  "markdown table plugins": [
+    "tableconvert-com"
+  ],
+  "google meet": [
+    "meet-jit-si"
+  ],
+  "microsoft teams": [
+    "meet-jit-si"
+  ],
+  "texas instruments ti-84 plus": [
+    "desmos-com-calculator"
+  ],
+  "geogebra": [
+    "desmos-com-calculator"
+  ],
+  "matlab": [
+    "desmos-com-calculator"
+  ],
+  "mathematica": [
+    "wolframalpha-com"
+  ],
+  "maple": [
+    "wolframalpha-com"
+  ],
+  "symbolab": [
+    "wolframalpha-com"
+  ],
+  "the geometer's sketchpad": [
+    "geogebra-org-calculator"
+  ],
+  "cabri geometry": [
+    "geogebra-org-calculator"
+  ],
+  "desmos": [
+    "geogebra-org-calculator"
+  ],
+  "bloomberg terminal": [
+    "xe-com-currencyconverter"
+  ],
+  "oanda": [
+    "xe-com-currencyconverter"
+  ],
+  "bank counter rate sheets": [
+    "xe-com-currencyconverter"
+  ],
+  "traditional bank exchange terminals": [
+    "wise-com-gb-currency-converter"
+  ],
+  "western union rate calculator": [
+    "wise-com-gb-currency-converter"
+  ],
+  "paypal exchange rates": [
+    "wise-com-gb-currency-converter"
+  ],
+  "adobe color": [
+    "coolors-co"
+  ],
+  "colormind": [
+    "coolors-co",
+    "realtimecolors-com"
+  ],
+  "paletton": [
+    "coolors-co"
+  ],
+  "adobe illustrator svg export": [
+    "jakearchibald-github-io-svgomg"
+  ],
+  "svgo cli": [
+    "jakearchibald-github-io-svgomg"
+  ],
+  "vector magic": [
+    "jakearchibald-github-io-svgomg"
+  ],
+  "realfavicongenerator": [
+    "favicon-io"
+  ],
+  "photoshop ico plugins": [
+    "favicon-io"
+  ],
+  "favicon.cc": [
+    "favicon-io"
+  ],
+  "optimizilla": [
+    "tinypng-com",
+    "compressto100kb-com"
+  ],
+  "compressor.io": [
+    "tinypng-com",
+    "pixotter-com",
+    "imagecompressortokb-com",
+    "olivez-in-tool-image-compressor",
+    "imgrove-com"
+  ],
+  "microsoft visio": [
+    "app-diagrams-net"
+  ],
+  "omnigraffle": [
+    "app-diagrams-net"
+  ],
+  "dcode": [
+    "gchq-github-io-cyberchef"
+  ],
+  "base64 guru": [
+    "gchq-github-io-cyberchef",
+    "decode-base64-com"
+  ],
+  "online hash calculator": [
+    "gchq-github-io-cyberchef"
+  ],
+  "local vs code scratchpad": [
+    "typescriptlang-org-play"
+  ],
+  "stackblitz": [
+    "typescriptlang-org-play"
+  ],
+  "codesandbox": [
+    "typescriptlang-org-play"
+  ],
+  "crontab generator": [
+    "crontab-guru"
+  ],
+  "manual cron man page parsing": [
+    "crontab-guru"
+  ],
+  "chatgpt cron prompts": [
+    "crontab-guru"
+  ],
+  "webpack bundle analyzer": [
+    "bundlephobia-com"
+  ],
+  "source map explorer": [
+    "bundlephobia-com"
+  ],
+  "npm audit": [
+    "bundlephobia-com"
+  ],
+  "man pages terminal lookup": [
+    "explainshell-com"
+  ],
+  "chatgpt shell explanation": [
+    "explainshell-com"
+  ],
+  "shellcheck": [
+    "explainshell-com"
+  ],
+  "requestbin": [
+    "webhook-site",
+    "httpbin-org"
+  ],
+  "beeceptor": [
+    "webhook-site"
+  ],
+  "pipedream": [
+    "webhook-site"
+  ],
+  "cyberchef": [
+    "it-tools-tech",
+    "next-tools-dev",
+    "webutilslab-com-tools",
+    "file-converter-free-com",
+    "bytepane-com",
+    "untrackedtools-com-en",
+    "www-yhile-com",
+    "decode-base64-com",
+    "morsecodetranslator-tools",
+    "gizmobench-com",
+    "quicktinyv2-vercel-app",
+    "toolsphare-tech-en"
+  ],
+  "devutils": [
+    "it-tools-tech",
+    "webutilslab-com-tools",
+    "bytepane-com",
+    "at-use-com-tools-json-formatter",
+    "quixcalc-com"
+  ],
+  "transform tools": [
+    "it-tools-tech",
+    "untrackedtools-com-en",
+    "gizmobench-com",
+    "quicktinyv2-vercel-app"
+  ],
+  "carbon": [
+    "ray-so"
+  ],
+  "codekeep": [
+    "ray-so"
+  ],
+  "chalk.ist": [
+    "ray-so"
+  ],
+  "speedtest by ookla": [
+    "fast-com"
+  ],
+  "cloudflare speed test": [
+    "fast-com"
+  ],
+  "speedof.me": [
+    "fast-com"
+  ],
+  "timeanddate": [
+    "worldtimebuddy-com"
+  ],
+  "every time zone": [
+    "worldtimebuddy-com"
+  ],
+  "world clock widget": [
+    "worldtimebuddy-com"
+  ],
+  "excalidraw": [
+    "excalideck-com",
+    "mermaid-live"
+  ],
+  "slidev": [
+    "excalideck-com"
+  ],
+  "pitch": [
+    "excalideck-com"
+  ],
+  "uvr5": [
+    "vocalremover-org"
+  ],
+  "moises": [
+    "vocalremover-org",
+    "earchord-com"
+  ],
+  "lalal.ai": [
+    "vocalremover-org"
+  ],
+  "amiunique": [
+    "coveryourtracks-eff-org"
+  ],
+  "device info": [
+    "coveryourtracks-eff-org"
+  ],
+  "hybrid analysis": [
+    "virustotal-com"
+  ],
+  "any.run": [
+    "virustotal-com"
+  ],
+  "urlscan.io": [
+    "virustotal-com"
+  ],
+  "yopass": [
+    "privnote-com"
+  ],
+  "privatebin": [
+    "privnote-com"
+  ],
+  "microbin": [
+    "privnote-com"
+  ],
+  "snapdrop": [
+    "sharedrop-io",
+    "t-8ma-co",
+    "textunnel-com",
+    "icyzip-com"
+  ],
+  "pairdrop": [
+    "sharedrop-io",
+    "textunnel-com",
+    "icyzip-com"
+  ],
+  "wormhole": [
+    "sharedrop-io",
+    "t-8ma-co",
+    "textunnel-com"
+  ],
+  "sql fiddle": [
+    "db-fiddle-com"
+  ],
+  "onecompiler sql": [
+    "db-fiddle-com"
+  ],
+  "dbdocs.io": [
+    "db-fiddle-com"
+  ],
+  "faker.js": [
+    "mockaroo-com"
+  ],
+  "generatedata": [
+    "mockaroo-com"
+  ],
+  "json-generator": [
+    "mockaroo-com"
+  ],
+  "css grid garden": [
+    "flexboxfroggy-com"
+  ],
+  "flexbox zombies": [
+    "flexboxfroggy-com"
+  ],
+  "flexbox defense": [
+    "flexboxfroggy-com"
+  ],
+  "flexbox froggy": [
+    "cssgridgarden-com"
+  ],
+  "css grid attack": [
+    "cssgridgarden-com"
+  ],
+  "grid critters": [
+    "cssgridgarden-com"
+  ],
+  "expatistan": [
+    "numbeo-com"
+  ],
+  "nomad list": [
+    "numbeo-com"
+  ],
+  "teleport": [
+    "numbeo-com"
+  ],
+  "quick-bench": [
+    "godbolt-org"
+  ],
+  "cppinsights": [
+    "godbolt-org"
+  ],
+  "godbolt offline": [
+    "godbolt-org"
+  ],
+  "godbolt": [
+    "play-rust-lang-org",
+    "go-dev-play"
+  ],
+  "rust explorer": [
+    "play-rust-lang-org"
+  ],
+  "onecompiler rust": [
+    "play-rust-lang-org"
+  ],
+  "better go playground": [
+    "go-dev-play"
+  ],
+  "onecompiler go": [
+    "go-dev-play"
+  ],
+  "insomnia": [
+    "hoppscotch-io"
+  ],
+  "bruno": [
+    "hoppscotch-io"
+  ],
+  "typescript ast viewer": [
+    "astexplorer-net"
+  ],
+  "babel repl": [
+    "astexplorer-net",
+    "prettier-io-playground"
+  ],
+  "esprima parser demo": [
+    "astexplorer-net"
+  ],
+  "plantuml": [
+    "mermaid-live"
+  ],
+  "draw.io": [
+    "mermaid-live",
+    "diagrflow-com"
+  ],
+  "can i use": [
+    "caniemail-com"
+  ],
+  "campaign monitor css guide": [
+    "caniemail-com"
+  ],
+  "email on acid": [
+    "caniemail-com"
+  ],
+  "npm-stat": [
+    "npmtrends-com"
+  ],
+  "moiva": [
+    "npmtrends-com"
+  ],
+  "bundlephobia": [
+    "npmtrends-com"
+  ],
+  "badgen.net": [
+    "shields-io"
+  ],
+  "github badges": [
+    "shields-io"
+  ],
+  "badge-maker": [
+    "shields-io"
+  ],
+  "webhook.site": [
+    "httpbin-org"
+  ],
+  "postman echo": [
+    "httpbin-org"
+  ],
+  "bierton formatter": [
+    "prettier-io-playground"
+  ],
+  "eslint demo": [
+    "prettier-io-playground"
+  ],
+  "google lighthouse": [
+    "wave-webaim-org"
+  ],
+  "axe devtools": [
+    "wave-webaim-org"
+  ],
+  "ibm equal access accessibility checker": [
+    "wave-webaim-org"
+  ],
+  "hey meta": [
+    "metatags-io"
+  ],
+  "opengraph.xyz": [
+    "metatags-io"
+  ],
+  "social share preview": [
+    "metatags-io"
+  ],
+  "get waves": [
+    "haikei-app"
+  ],
+  "blobmaker": [
+    "haikei-app"
+  ],
+  "fffuel": [
+    "haikei-app"
+  ],
+  "hypercolor": [
+    "cssgradient-io"
+  ],
+  "webgradients": [
+    "cssgradient-io"
+  ],
+  "css gradient generator": [
+    "cssgradient-io"
+  ],
+  "haikei": [
+    "getwaves-io"
+  ],
+  "svg wave": [
+    "getwaves-io"
+  ],
+  "wavify": [
+    "getwaves-io"
+  ],
+  "coolors": [
+    "realtimecolors-com"
+  ],
+  "color hunt": [
+    "realtimecolors-com"
+  ],
+  "coolors-co": [
+    "colorhunt-co",
+    "uicolors-app",
+    "happyhues-co"
+  ],
+  "realtimecolors-com": [
+    "colorhunt-co",
+    "uicolors-app",
+    "happyhues-co"
+  ],
+  "adobe-color": [
+    "colorhunt-co"
+  ],
+  "cssgradient-io": [
+    "neumorphism-io"
+  ],
+  "haikei-app": [
+    "neumorphism-io"
+  ],
+  "getwaves-io": [
+    "neumorphism-io"
+  ],
+  "typescale-com": [
+    "fontjoy-com"
+  ],
+  "fontpair-co": [
+    "fontjoy-com"
+  ],
+  "google-fonts": [
+    "fontjoy-com"
+  ],
+  "fontjoy-com": [
+    "typescale-com"
+  ],
+  "archetypeapp-com": [
+    "typescale-com"
+  ],
+  "gridlover-net": [
+    "typescale-com"
+  ],
+  "colorhunt-co": [
+    "uicolors-app",
+    "happyhues-co"
+  ],
+  "easings-net": [
+    "cubic-bezier-com"
+  ],
+  "animista-net": [
+    "cubic-bezier-com"
+  ],
+  "keyfr-me": [
+    "cubic-bezier-com"
+  ],
+  "dillinger-io": [
+    "stackedit-io"
+  ],
+  "hackmd-io": [
+    "stackedit-io"
+  ],
+  "marktext": [
+    "stackedit-io"
+  ],
+  "pastebin-com": [
+    "rentry-co"
+  ],
+  "hastebin-com": [
+    "rentry-co"
+  ],
+  "ghostbin-com": [
+    "rentry-co"
+  ],
+  "typrx-com": [
+    "monkeytype-com"
+  ],
+  "keybr-com": [
+    "monkeytype-com"
+  ],
+  "10fastfingers-com": [
+    "monkeytype-com"
+  ],
+  "calmlywriter-com": [
+    "zenpen-io"
+  ],
+  "ia-writer": [
+    "zenpen-io"
+  ],
+  "stackedit-io": [
+    "zenpen-io"
+  ],
+  "pythontutor-com": [
+    "visualgo-net",
+    "sortvisualizer-com"
+  ],
+  "sortvisualizer-com": [
+    "visualgo-net"
+  ],
+  "algorithm-visualizer-org": [
+    "visualgo-net",
+    "pythontutor-com",
+    "sortvisualizer-com"
+  ],
+  "css-speedrun-netlify-app": [
+    "flukeout-github-io"
+  ],
+  "regexlearn-com": [
+    "flukeout-github-io"
+  ],
+  "flexboxfroggy-com": [
+    "flukeout-github-io"
+  ],
+  "visualgo-net": [
+    "pythontutor-com",
+    "sortvisualizer-com"
+  ],
+  "replit-com": [
+    "pythontutor-com"
+  ],
+  "regex101-com": [
+    "regexlearn-com"
+  ],
+  "regexper-com": [
+    "regexlearn-com"
+  ],
+  "debuggex-com": [
+    "regexlearn-com"
+  ],
+  "sqlzoo-net": [
+    "mystery-knightlab-com"
+  ],
+  "selectstarsql-com": [
+    "mystery-knightlab-com"
+  ],
+  "sqlbolt-com": [
+    "mystery-knightlab-com"
+  ],
+  "ipleak-net": [
+    "dnsleaktest-com"
+  ],
+  "browserleaks-com": [
+    "dnsleaktest-com",
+    "ipleak-net"
+  ],
+  "mullvad-net": [
+    "dnsleaktest-com",
+    "ipleak-net"
+  ],
+  "dnsleaktest-com": [
+    "ipleak-net"
+  ],
+  "observatory-mozilla-org": [
+    "securityheaders-com"
+  ],
+  "ssllabs-com": [
+    "securityheaders-com"
+  ],
+  "webbkoll-dataskydd-net": [
+    "securityheaders-com"
+  ],
+  "flourish-studio": [
+    "rawgraphs-io"
+  ],
+  "datawrapper-de": [
+    "rawgraphs-io"
+  ],
+  "charticulator-com": [
+    "rawgraphs-io"
+  ],
+  "quicktype-io": [
+    "transform-tools"
+  ],
+  "svg2jsx-com": [
+    "transform-tools"
+  ],
+  "json2ts-com": [
+    "transform-tools"
+  ],
+  "kepler-gl": [
+    "geojson-io"
+  ],
+  "mapshaper-org": [
+    "geojson-io"
+  ],
+  "placemark-io": [
+    "geojson-io"
+  ],
+  "xmind-app": [
+    "markmap-js-org"
+  ],
+  "glitchart-io": [
+    "photomosh-com"
+  ],
+  "animate-style": [
+    "animista-net"
+  ],
+  "audiomass-co": [
+    "mp3cut-net"
+  ],
+  "feathericons-com": [
+    "svgrepo-com"
+  ],
+  "fast-com": [
+    "speed-cloudflare-com"
+  ],
+  "brain-fm": [
+    "musicforprogramming-net"
+  ],
+  "compart-com": [
+    "copychar-cc"
+  ],
+  "timeanddate-com": [
+    "time-is"
+  ],
+  "web-archive-org": [
+    "archive-ph"
+  ],
+  "dropbox transfer": [
+    "wormhole-app"
+  ],
+  "sendgb": [
+    "wormhole-app"
+  ],
+  "ynab": [
+    "financier-io"
+  ],
+  "actual budget": [
+    "financier-io"
+  ],
+  "chatgpt": [
+    "duck-ai",
+    "carejobs-now-tools-healthcare-cover-letter-generator"
+  ],
+  "claude": [
+    "duck-ai"
+  ],
+  "perplexity": [
+    "duck-ai"
+  ],
+  "chatgpt-com": [
+    "z-ai"
+  ],
+  "perplexity-ai": [
+    "z-ai"
+  ],
+  "huggingchat": [
+    "z-ai"
+  ],
+  "google-translate": [
+    "deepl-com-translator"
+  ],
+  "bing-translator": [
+    "deepl-com-translator"
+  ],
+  "lingva-translate": [
+    "deepl-com-translator"
+  ],
+  "bing-image-creator": [
+    "craiyon-com"
+  ],
+  "pollinations-ai": [
+    "craiyon-com"
+  ],
+  "huggingface-spaces": [
+    "craiyon-com"
+  ],
+  "edge-impulse": [
+    "teachablemachine-withgoogle-com"
+  ],
+  "lobe-ai": [
+    "teachablemachine-withgoogle-com"
+  ],
+  "roboflow": [
+    "teachablemachine-withgoogle-com"
+  ],
+  "teachablemachine-withgoogle-com": [
+    "playground-tensorflow-org"
+  ],
+  "keras-io": [
+    "playground-tensorflow-org"
+  ],
+  "pytorch-tutorials": [
+    "playground-tensorflow-org"
+  ],
+  "todoist": [
+    "goblin-tools"
+  ],
+  "notion-ai": [
+    "goblin-tools"
+  ],
+  "deepl-com-translator": [
+    "goblin-tools"
+  ],
+  "slido": [
+    "askmeanythi-ng"
+  ],
+  "mentimeter": [
+    "askmeanythi-ng"
+  ],
+  "padlet": [
+    "askmeanythi-ng"
+  ],
+  "editthiscookie": [
+    "cookies-extractor-chekun-me"
+  ],
+  "cookie-editor": [
+    "cookies-extractor-chekun-me"
+  ],
+  "archive-org": [
+    "siteage-org"
+  ],
+  "whois-com": [
+    "siteage-org"
+  ],
+  "it-tools-tech": [
+    "next-tools-dev"
+  ],
+  "dev-toys": [
+    "next-tools-dev"
+  ],
+  "photopea": [
+    "ps-keepmot-com",
+    "artboardlab-com",
+    "herebytes-com-remove-image-gps"
+  ],
+  "befunky": [
+    "ps-keepmot-com"
+  ],
+  "gizmos": [
+    "phet-colorado-edu"
+  ],
+  "labster": [
+    "phet-colorado-edu"
+  ],
+  "phun/algodoo": [
+    "phet-colorado-edu"
+  ],
+  "commercial retirement advisory portals": [
+    "cfiresim-com"
+  ],
+  "paid financial planner software": [
+    "cfiresim-com"
+  ],
+  "personal capital": [
+    "cfiresim-com"
+  ],
+  "figma vector generator plugins": [
+    "fffuel-co"
+  ],
+  "canva asset library": [
+    "fffuel-co"
+  ],
+  "shutterstock vector graphics": [
+    "fffuel-co"
+  ],
+  "medium": [
+    "write-as"
+  ],
+  "substack": [
+    "write-as"
+  ],
+  "telegra.ph": [
+    "write-as"
+  ],
+  "ghost": [
+    "write-as"
+  ],
+  "auth0 dashboard": [
+    "jwt-io"
+  ],
+  "manual base64 cli decoding": [
+    "jwt-io"
+  ],
+  "postman token inspector": [
+    "jwt-io"
+  ],
+  "doodle": [
+    "www-when2meet-com",
+    "syncwhen-com",
+    "www-ottopoll-com",
+    "bitibybit-com-volunteer-roster"
+  ],
+  "lettucemeet": [
+    "www-when2meet-com"
+  ],
+  "strawpoll": [
+    "www-when2meet-com",
+    "syncwhen-com",
+    "www-ottopoll-com"
+  ],
+  "calendly": [
+    "www-when2meet-com"
+  ],
+  "soundtrap": [
+    "audiomass-co"
+  ],
+  "tableau": [
+    "lite-datasette-io"
+  ],
+  "metabase": [
+    "lite-datasette-io"
+  ],
+  "dbeaver": [
+    "lite-datasette-io"
+  ],
+  "google sheets": [
+    "lite-datasette-io",
+    "fluxops-nanocorp-app-tools-reorder-calculator"
+  ],
+  "freeconvert": [
+    "iformat-io",
+    "video-size-reducer-com"
+  ],
+  "squoosh": [
+    "iformat-io",
+    "pixotter-com",
+    "ignlab-net",
+    "imagecompressortokb-com",
+    "utilbear-com",
+    "olivez-in-tool-image-compressor",
+    "imgrove-com",
+    "formatdrop-com",
+    "artboardlab-com",
+    "convertilo-io",
+    "pixeltools-io",
+    "imageconverttools-app"
+  ],
+  "iloveimg": [
+    "pixotter-com",
+    "olivez-in-tool-image-compressor",
+    "imgrove-com",
+    "pixeltools-io",
+    "imageconverttools-app",
+    "image-conversion-com"
+  ],
+  "o&o shutup10": [
+    "privacy-sexy"
+  ],
+  "wpd": [
+    "privacy-sexy"
+  ],
+  "debloat windows 10": [
+    "privacy-sexy"
+  ],
+  "thisiswin11": [
+    "privacy-sexy"
+  ],
+  "omni calculator audiobook speed": [
+    "playbacktimer-com-audiobook-speed-calculator"
+  ],
+  "duration calculator": [
+    "playbacktimer-com-audiobook-speed-calculator"
+  ],
+  "audible speed calculator": [
+    "playbacktimer-com-audiobook-speed-calculator"
+  ],
+  "write.as": [
+    "wordpad-online-com"
+  ],
+  "calmly writer": [
+    "wordpad-online-com"
+  ],
+  "word online": [
+    "wordpad-online-com"
+  ],
+  "cloudconvert word to jpg": [
+    "wordtojpg-app"
+  ],
+  "signaturely": [
+    "signaturefont-net"
+  ],
+  "mylivesignature": [
+    "signaturefont-net"
+  ],
+  "createmysignature": [
+    "signaturefont-net"
+  ],
+  "docusign signature generator": [
+    "signaturefont-net"
+  ],
+  "wordcounter.net": [
+    "textkit-tech",
+    "utilbear-com",
+    "contadordepalabras-app"
+  ],
+  "lettercount.com": [
+    "textkit-tech",
+    "contadordepalabras-app"
+  ],
+  "text fixer": [
+    "textkit-tech"
+  ],
+  "online-utility.org": [
+    "textkit-tech",
+    "www-textfixhub-com"
+  ],
+  "readwise": [
+    "xueboyang1985-github-io-kindle-exporter"
+  ],
+  "clippings.io": [
+    "xueboyang1985-github-io-kindle-exporter"
+  ],
+  "bookcision": [
+    "xueboyang1985-github-io-kindle-exporter"
+  ],
+  "kindlemate": [
+    "xueboyang1985-github-io-kindle-exporter"
+  ],
+  "omni calculator geometry": [
+    "geometry-formulas-com-geometry-calculator"
+  ],
+  "calculator.net geometry": [
+    "geometry-formulas-com-geometry-calculator"
+  ],
+  "symbolab geometry": [
+    "geometry-formulas-com-geometry-calculator"
+  ],
+  "wolfram alpha": [
+    "geometry-formulas-com-geometry-calculator"
+  ],
+  "jwt.io": [
+    "webutilslab-com-tools"
+  ],
+  "omni calculator chmod": [
+    "webutilslab-com-tools"
+  ],
+  "cloudconvert heic to jpg": [
+    "heic-to-jpg-app"
+  ],
+  "imazing heic converter": [
+    "heic-to-jpg-app"
+  ],
+  "heictojpg.com": [
+    "heic-to-jpg-app"
+  ],
+  "freeconvert heic": [
+    "heic-to-jpg-app"
+  ],
+  "pandoc": [
+    "mdconvert-net-zh-markdown-to-word",
+    "markany-ai"
+  ],
+  "cloudconvert markdown to docx": [
+    "mdconvert-net-zh-markdown-to-word"
+  ],
+  "dillinger": [
+    "mdconvert-net-zh-markdown-to-word"
+  ],
+  "omni calculator": [
+    "file-converter-free-com",
+    "tools-pve-ch",
+    "www-calculatorcampus-com",
+    "quixcalc-com",
+    "gizmobench-com",
+    "toolsphare-tech-en"
+  ],
+  "convertio": [
+    "file-converter-free-com"
+  ],
+  "browserling": [
+    "file-converter-free-com"
+  ],
+  "invoice ninja": [
+    "printable-tools-lab-pages-dev",
+    "monkeetools-pages-dev"
+  ],
+  "wave invoicing": [
+    "printable-tools-lab-pages-dev",
+    "monkeetools-pages-dev"
+  ],
+  "pdfescape": [
+    "printable-tools-lab-pages-dev"
+  ],
+  "pdf2jpg.net": [
+    "pdfinjpgumwandeln-com"
+  ],
+  "adobe acrobat web": [
+    "pdfinjpgumwandeln-com"
+  ],
+  "bankrate mortgage calculator": [
+    "www-amortio-com",
+    "reficompass-com"
+  ],
+  "karl's mortgage calculator": [
+    "www-amortio-com"
+  ],
+  "calculator.net amortization": [
+    "www-amortio-com"
+  ],
+  "zillow mortgage calculator": [
+    "www-amortio-com"
+  ],
+  "jsonlint": [
+    "bytepane-com",
+    "at-use-com-tools-json-formatter",
+    "quixcalc-com"
+  ],
+  "transform.tools": [
+    "bytepane-com"
+  ],
+  "myfitnesspal calorie calculator": [
+    "calorique-io"
+  ],
+  "calculator.net calorie calculator": [
+    "calorique-io"
+  ],
+  "tdeecalculator.net": [
+    "calorique-io"
+  ],
+  "whatismyip.com": [
+    "www-whatsmyiplive-com"
+  ],
+  "ipleak.net": [
+    "www-whatsmyiplive-com"
+  ],
+  "dnschecker.org": [
+    "www-whatsmyiplive-com"
+  ],
+  "json editor online": [
+    "at-use-com-tools-json-formatter"
+  ],
+  "codebeautify json viewer": [
+    "at-use-com-tools-json-formatter"
+  ],
+  "remove.bg": [
+    "quickbgcut-com"
+  ],
+  "clipping magic": [
+    "quickbgcut-com"
+  ],
+  "adobe express background remover": [
+    "quickbgcut-com"
+  ],
+  "niosh sound level meter": [
+    "decibelshield-app"
+  ],
+  "decibel x": [
+    "decibelshield-app"
+  ],
+  "sound meter app": [
+    "decibelshield-app"
+  ],
+  "mimi hearing test": [
+    "decibelshield-app"
+  ],
+  "when2meet": [
+    "syncwhen-com"
+  ],
+  "rallly": [
+    "syncwhen-com",
+    "www-ottopoll-com"
+  ],
+  "smartasset paycheck calculator": [
+    "tools-berry-com"
+  ],
+  "adp salary paycheck calculator": [
+    "tools-berry-com"
+  ],
+  "paycheckcity": [
+    "tools-berry-com"
+  ],
+  "talent.com tax calculator": [
+    "tools-berry-com"
+  ],
+  "gerbv": [
+    "salitronic-com-gerber-analyzer"
+  ],
+  "kicad gerber viewer": [
+    "salitronic-com-gerber-analyzer"
+  ],
+  "easyeda viewer": [
+    "salitronic-com-gerber-analyzer"
+  ],
+  "diffchecker": [
+    "comparediff-io",
+    "diffhero-app"
+  ],
+  "mergely": [
+    "comparediff-io",
+    "diffhero-app"
+  ],
+  "vs code diff editor": [
+    "comparediff-io"
+  ],
+  "notion sop templates": [
+    "max-agent-hub-github-io-browser-sop-builder"
+  ],
+  "sweetprocess": [
+    "max-agent-hub-github-io-browser-sop-builder"
+  ],
+  "process street": [
+    "max-agent-hub-github-io-browser-sop-builder"
+  ],
+  "scorecard (openssf)": [
+    "hardenmyrepo-github-io-browser-audit"
+  ],
+  "repolinter": [
+    "hardenmyrepo-github-io-browser-audit"
+  ],
+  "github dependency review": [
+    "hardenmyrepo-github-io-browser-audit"
+  ],
+  "scamadviser": [
+    "findthescam-net"
+  ],
+  "urlvoid": [
+    "findthescam-net"
+  ],
+  "virustotal": [
+    "findthescam-net"
+  ],
+  "newretirement (boldin)": [
+    "retireclarity-com-calculator"
+  ],
+  "empower retirement planner": [
+    "retireclarity-com-calculator"
+  ],
+  "projectionlab": [
+    "retireclarity-com-calculator"
+  ],
+  "bring!": [
+    "kmag-ro-en"
+  ],
+  "anylist": [
+    "kmag-ro-en"
+  ],
+  "out of milk": [
+    "kmag-ro-en"
+  ],
+  "ezgif": [
+    "whatthegif-com",
+    "utilbear-com",
+    "blur-face-com-blur-face"
+  ],
+  "timer.net": [
+    "countlink-app"
+  ],
+  "online-stopwatch": [
+    "countlink-app"
+  ],
+  "copyleaks": [
+    "diffhero-app"
+  ],
+  "string-o-matic": [
+    "textbench-app"
+  ],
+  "convertcase": [
+    "textbench-app"
+  ],
+  "textmechanic": [
+    "textbench-app"
+  ],
+  "sharedrop": [
+    "t-8ma-co",
+    "textunnel-com",
+    "icyzip-com"
+  ],
+  "mixed in key": [
+    "sirenmix-com-tools"
+  ],
+  "tunebat": [
+    "sirenmix-com-tools",
+    "musictoolslab-com"
+  ],
+  "vocal remover": [
+    "sirenmix-com-tools",
+    "musictoolslab-com"
+  ],
+  "audiomass": [
+    "sirenmix-com-tools",
+    "musictoolslab-com"
+  ],
+  "123apps audio cutter": [
+    "musictoolslab-com"
+  ],
+  "everyday": [
+    "betterhabitsdaily-com-tracker"
+  ],
+  "habitica": [
+    "betterhabitsdaily-com-tracker"
+  ],
+  "streaks": [
+    "betterhabitsdaily-com-tracker"
+  ],
+  "loop habit tracker": [
+    "betterhabitsdaily-com-tracker"
+  ],
+  "blurweb": [
+    "blur-face-com-blur-face"
+  ],
+  "facepixelizer": [
+    "blur-face-com-blur-face"
+  ],
+  "redacted": [
+    "blur-face-com-blur-face"
+  ],
+  "marker": [
+    "pdftomdconverter-app"
+  ],
+  "mathpix": [
+    "pdftomdconverter-app"
+  ],
+  "cloudconvert pdf to markdown": [
+    "pdftomdconverter-app"
+  ],
+  "nougat": [
+    "pdftomdconverter-app"
+  ],
+  "strawpoll.com": [
+    "www-ottopoll-com"
+  ],
+  "conversation starters world": [
+    "questionsgenerator-com"
+  ],
+  "we're not really strangers": [
+    "questionsgenerator-com"
+  ],
+  "icebreaker.range.co": [
+    "questionsgenerator-com"
+  ],
+  "hypothetical": [
+    "questionsgenerator-com"
+  ],
+  "titlecaseconverter.com": [
+    "headlinecapitalization-com"
+  ],
+  "capitalize my title": [
+    "headlinecapitalization-com"
+  ],
+  "coschedule headline studio": [
+    "headlinecapitalization-com"
+  ],
+  "grammarly title capitalization": [
+    "headlinecapitalization-com"
+  ],
+  "alphabetizer": [
+    "alphabeticallyordered-com"
+  ],
+  "textfixer alphabetical order": [
+    "alphabeticallyordered-com"
+  ],
+  "miniwebtool alphabetize": [
+    "alphabeticallyordered-com"
+  ],
+  "sortmylist": [
+    "alphabeticallyordered-com"
+  ],
+  "juridiqc": [
+    "preuveenmain-ca-app"
+  ],
+  "clio": [
+    "preuveenmain-ca-app"
+  ],
+  "notion legal templates": [
+    "preuveenmain-ca-app"
+  ],
+  "evernote legal organizer": [
+    "preuveenmain-ca-app"
+  ],
+  "cobalt": [
+    "extract-express"
+  ],
+  "yt-dlp": [
+    "extract-express"
+  ],
+  "snapsave": [
+    "extract-express"
+  ],
+  "savefrom": [
+    "extract-express"
+  ],
+  "ilovepdf compress": [
+    "comprimirpdf-app"
+  ],
+  "smallpdf compress": [
+    "comprimirpdf-app"
+  ],
+  "adobe acrobat online pdf compressor": [
+    "comprimirpdf-app"
+  ],
+  "pdf24 tools": [
+    "comprimirpdf-app",
+    "pdfzus-de"
+  ],
+  "contadordepalabras.com": [
+    "contadordepalabras-app"
+  ],
+  "character count online": [
+    "contadordepalabras-app"
+  ],
+  "myfitnesspal": [
+    "nawtch-app"
+  ],
+  "cronometer": [
+    "nawtch-app"
+  ],
+  "macrofactor": [
+    "nawtch-app"
+  ],
+  "pomofocus": [
+    "productivitytimer-com",
+    "taimaa-net"
+  ],
+  "marinara timer": [
+    "productivitytimer-com"
+  ],
+  "forest": [
+    "productivitytimer-com"
+  ],
+  "wordcounter360": [
+    "mojisuu-app"
+  ],
+  "japanese character counter": [
+    "mojisuu-app"
+  ],
+  "nummoji": [
+    "mojisuu-app"
+  ],
+  "shodo": [
+    "mojisuu-app"
+  ],
+  "etsy fee calculator by craftybase": [
+    "kitparlor-com"
+  ],
+  "salecalc": [
+    "kitparlor-com"
+  ],
+  "alura fee calculator": [
+    "kitparlor-com"
+  ],
+  "printify profit calculator": [
+    "kitparlor-com"
+  ],
+  "can you run it llm": [
+    "contextwindowvramcalculator-com"
+  ],
+  "llm vram calculator by hugging face": [
+    "contextwindowvramcalculator-com"
+  ],
+  "gpu poor vram calculator": [
+    "contextwindowvramcalculator-com"
+  ],
+  "vram estimator": [
+    "contextwindowvramcalculator-com"
+  ],
+  "watermarkremover.io": [
+    "watermarkzero-org"
+  ],
+  "clipdrop cleanup": [
+    "watermarkzero-org"
+  ],
+  "photoroom watermark remover": [
+    "watermarkzero-org"
+  ],
+  "inpaint online": [
+    "watermarkzero-org"
+  ],
+  "exifcleaner": [
+    "metadataremover-ai",
+    "herebytes-com-remove-image-gps"
+  ],
+  "metadata2go": [
+    "metadataremover-ai",
+    "herebytes-com-remove-image-gps"
+  ],
+  "verexif": [
+    "metadataremover-ai"
+  ],
+  "exiftool": [
+    "metadataremover-ai"
+  ],
+  "omnicalculator": [
+    "untrackedtools-com-en",
+    "www-yhile-com"
+  ],
+  "tinywow": [
+    "untrackedtools-com-en",
+    "www-yhile-com",
+    "convertilo-io",
+    "toolsphare-tech-en"
+  ],
+  "clean-text": [
+    "articleformatter-com"
+  ],
+  "textfixer": [
+    "articleformatter-com",
+    "www-textfixhub-com"
+  ],
+  "editpad": [
+    "articleformatter-com"
+  ],
+  "wordcounter": [
+    "articleformatter-com"
+  ],
+  "aspectratiocalculator.net": [
+    "aspectratiocalculator-com"
+  ],
+  "calculateaspectratio": [
+    "aspectratiocalculator-com"
+  ],
+  "omni aspect ratio calculator": [
+    "aspectratiocalculator-com"
+  ],
+  "toolstud.io": [
+    "aspectratiocalculator-com"
+  ],
+  "10015.io": [
+    "www-yhile-com",
+    "toolsphare-tech-en"
+  ],
+  "aspca animal poison control": [
+    "bunengchi-com"
+  ],
+  "petmd": [
+    "bunengchi-com"
+  ],
+  "merck vet manual": [
+    "bunengchi-com"
+  ],
+  "can i eat it": [
+    "bunengchi-com"
+  ],
+  "base64decode.org": [
+    "decode-base64-com"
+  ],
+  "devtoys": [
+    "decode-base64-com",
+    "gizmobench-com"
+  ],
+  "calculator.net concrete": [
+    "www-slabcalc-co"
+  ],
+  "omni concrete calculator": [
+    "www-slabcalc-co"
+  ],
+  "sakrete concrete calculator": [
+    "www-slabcalc-co"
+  ],
+  "quikrete calculator": [
+    "www-slabcalc-co"
+  ],
+  "imgrove": [
+    "formatdrop-com"
+  ],
+  "svgomg": [
+    "formatdrop-com",
+    "artboardlab-com",
+    "svgviewer-app"
+  ],
+  "123apps": [
+    "convertilo-io"
+  ],
+  "artboardlab": [
+    "convertilo-io"
+  ],
+  "avro keyboard": [
+    "banglatools-com"
+  ],
+  "bijoy bayanno": [
+    "banglatools-com"
+  ],
+  "google input tools": [
+    "banglatools-com"
+  ],
+  "bengali unicode converter": [
+    "banglatools-com"
+  ],
+  "goblin.tools formalizer": [
+    "needgohome-netlify-app"
+  ],
+  "chatgpt prompt templates": [
+    "needgohome-netlify-app"
+  ],
+  "hemingway editor": [
+    "needgohome-netlify-app"
+  ],
+  "stirling-pdf": [
+    "pdfzus-de"
+  ],
+  "timertab": [
+    "taimaa-net"
+  ],
+  "google timer": [
+    "taimaa-net"
+  ],
+  "morsecode.world": [
+    "morsecodetranslator-tools"
+  ],
+  "morse mania": [
+    "morsecodetranslator-tools"
+  ],
+  "google morse code experiment": [
+    "morsecodetranslator-tools"
+  ],
+  "teamgantt": [
+    "gantt-chart-io"
+  ],
+  "instagantt": [
+    "gantt-chart-io"
+  ],
+  "smartsheet": [
+    "gantt-chart-io"
+  ],
+  "mermaid.js": [
+    "gantt-chart-io"
+  ],
+  "camscanner": [
+    "lensup-ai"
+  ],
+  "adobe scan": [
+    "lensup-ai"
+  ],
+  "vflat": [
+    "lensup-ai"
+  ],
+  "microsoft lens": [
+    "lensup-ai"
+  ],
+  "patorjk ascii generator": [
+    "tools-pve-ch"
+  ],
+  "ankiweb": [
+    "tools-pve-ch"
+  ],
+  "calculator.net": [
+    "www-calculatorcampus-com",
+    "quixcalc-com"
+  ],
+  "blocklayer": [
+    "www-calculatorcampus-com"
+  ],
+  "signupgenius": [
+    "bitibybit-com-volunteer-roster"
+  ],
+  "volunteersignup.org": [
+    "bitibybit-com-volunteer-roster"
+  ],
+  "google forms": [
+    "bitibybit-com-volunteer-roster"
+  ],
+  "photojoiner": [
+    "piccollages-com"
+  ],
+  "befunky collage maker": [
+    "piccollages-com"
+  ],
+  "fotor": [
+    "piccollages-com"
+  ],
+  "sslmate caa record helper": [
+    "nutilz-com-caa-record-generator"
+  ],
+  "entrust caa generator": [
+    "nutilz-com-caa-record-generator"
+  ],
+  "qualys ssl labs": [
+    "nutilz-com-caa-record-generator"
+  ],
+  "browserling text tools": [
+    "www-textfixhub-com"
+  ],
+  "furmark": [
+    "webgpustress-com"
+  ],
+  "3dmark": [
+    "webgpustress-com"
+  ],
+  "unigine heaven": [
+    "webgpustress-com"
+  ],
+  "basemark web": [
+    "webgpustress-com"
+  ],
+  "zotero": [
+    "citefetch-com"
+  ],
+  "mendeley": [
+    "citefetch-com"
+  ],
+  "easybib": [
+    "citefetch-com"
+  ],
+  "scite.ai": [
+    "citefetch-com"
+  ],
+  "surge.sh": [
+    "dochost-io"
+  ],
+  "tiiny host": [
+    "dochost-io"
+  ],
+  "github gist": [
+    "dochost-io"
+  ],
+  "pastebin": [
+    "dochost-io"
+  ],
+  "matrixify": [
+    "csv-safecheck-pages-dev"
+  ],
+  "shopify admin import tool": [
+    "csv-safecheck-pages-dev"
+  ],
+  "csvlint": [
+    "csv-safecheck-pages-dev"
+  ],
+  "papa parse": [
+    "csv-safecheck-pages-dev"
+  ],
+  "qr code generator": [
+    "free-qr-codes-com"
+  ],
+  "qrcode monkey": [
+    "free-qr-codes-com"
+  ],
+  "canva qr generator": [
+    "free-qr-codes-com"
+  ],
+  "bitly qr": [
+    "free-qr-codes-com"
+  ],
+  "roll20 dice roller": [
+    "playfatelab-com"
+  ],
+  "google dice": [
+    "playfatelab-com"
+  ],
+  "wheel of names": [
+    "playfatelab-com"
+  ],
+  "jimp": [
+    "herebytes-com-remove-image-gps"
+  ],
+  "katana cloud inventory": [
+    "fluxops-nanocorp-app-tools-reorder-calculator"
+  ],
+  "tradegecko": [
+    "fluxops-nanocorp-app-tools-reorder-calculator"
+  ],
+  "quickbooks commerce": [
+    "fluxops-nanocorp-app-tools-reorder-calculator"
+  ],
+  "onlinesequencer": [
+    "midiplayeronline-com"
+  ],
+  "soundslice": [
+    "midiplayeronline-com"
+  ],
+  "bandlab": [
+    "midiplayeronline-com",
+    "choicervoicer-games"
+  ],
+  "musescore": [
+    "midiplayeronline-com"
+  ],
+  "polymarket": [
+    "polymarketscan-org"
+  ],
+  "dune analytics": [
+    "polymarketscan-org"
+  ],
+  "dexscreener": [
+    "polymarketscan-org"
+  ],
+  "arkham intelligence": [
+    "polymarketscan-org"
+  ],
+  "looka": [
+    "textlogo-app"
+  ],
+  "hatchful": [
+    "textlogo-app"
+  ],
+  "brandmark": [
+    "textlogo-app"
+  ],
+  "inkhunter": [
+    "tryink-me"
+  ],
+  "tattoo you": [
+    "tryink-me"
+  ],
+  "prisma flow diagram generator": [
+    "diagrflow-com"
+  ],
+  "review manager (revman)": [
+    "diagrflow-com"
+  ],
+  "biorender": [
+    "diagrflow-com"
+  ],
+  "calculator.net gpa calculator": [
+    "studycalcpro-com"
+  ],
+  "rapidtables gpa": [
+    "studycalcpro-com"
+  ],
+  "rogerhub final grade calculator": [
+    "studycalcpro-com"
+  ],
+  "hooktheory hookpad": [
+    "chordgen-app"
+  ],
+  "chordchord": [
+    "chordgen-app"
+  ],
+  "autochords": [
+    "chordgen-app"
+  ],
+  "scalers": [
+    "chordgen-app"
+  ],
+  "theme creator": [
+    "codextheme-tools"
+  ],
+  "base16 builder": [
+    "codextheme-tools"
+  ],
+  "vs code theme generator": [
+    "codextheme-tools"
+  ],
+  "legalzoom compliance calendar": [
+    "entityminder-smoke-web-app-em-lookup"
+  ],
+  "zenbusiness dashboard": [
+    "entityminder-smoke-web-app-em-lookup"
+  ],
+  "incfile deadlines": [
+    "entityminder-smoke-web-app-em-lookup"
+  ],
+  "harbor compliance": [
+    "entityminder-smoke-web-app-em-lookup"
+  ],
+  "chordify": [
+    "earchord-com"
+  ],
+  "yamaha chord tracker": [
+    "earchord-com"
+  ],
+  "ripx": [
+    "earchord-com"
+  ],
+  "fidelity hsa calculator": [
+    "verifiedlimits-com"
+  ],
+  "healthequity tools": [
+    "verifiedlimits-com"
+  ],
+  "smartasset hsa": [
+    "verifiedlimits-com"
+  ],
+  "bankrate": [
+    "verifiedlimits-com"
+  ],
+  "khan academy sat": [
+    "1600-now"
+  ],
+  "college board bluebook": [
+    "1600-now"
+  ],
+  "uworld college prep": [
+    "1600-now"
+  ],
+  "prepscholar": [
+    "1600-now"
+  ],
+  "duckdb shell wasm": [
+    "telemetry-sh-sql-playground"
+  ],
+  "sqllite playground": [
+    "telemetry-sh-sql-playground"
+  ],
+  "grafana cloud": [
+    "telemetry-sh-sql-playground"
+  ],
+  "clickhouse cloud playground": [
+    "telemetry-sh-sql-playground"
+  ],
+  "boxy svg": [
+    "svgviewer-app"
+  ],
+  "method draw": [
+    "svgviewer-app"
+  ],
+  "vectr": [
+    "svgviewer-app"
+  ],
+  "hubspot free crm": [
+    "focus2grow-app-dealcove"
+  ],
+  "folk crm": [
+    "focus2grow-app-dealcove"
+  ],
+  "capsule crm": [
+    "focus2grow-app-dealcove"
+  ],
+  "notion crm template": [
+    "focus2grow-app-dealcove"
+  ],
+  "tonegym": [
+    "online-tone-generator-com"
+  ],
+  "szynth": [
+    "online-tone-generator-com"
+  ],
+  "audacity tone generator": [
+    "online-tone-generator-com"
+  ],
+  "nch tone generator": [
+    "online-tone-generator-com"
+  ],
+  "prompthero": [
+    "visualpromptcompiler-com"
+  ],
+  "midjourney prompt helper": [
+    "visualpromptcompiler-com"
+  ],
+  "promptbase": [
+    "visualpromptcompiler-com"
+  ],
+  "automatic1111 prompt matrix": [
+    "visualpromptcompiler-com"
+  ],
+  "elevenlabs": [
+    "readanytext-com"
+  ],
+  "naturalreader": [
+    "readanytext-com"
+  ],
+  "speechify": [
+    "readanytext-com"
+  ],
+  "ttsmaker": [
+    "readanytext-com"
+  ],
+  "shopify roas calculator": [
+    "roascompare-com"
+  ],
+  "omni roas calculator": [
+    "roascompare-com"
+  ],
+  "klaviyo marketing calculator": [
+    "roascompare-com"
+  ],
+  "triple whale unit economics": [
+    "roascompare-com"
+  ],
+  "curlconverter cli": [
+    "www-pastecurl-com"
+  ],
+  "postman code generator": [
+    "www-pastecurl-com"
+  ],
+  "insomnia code export": [
+    "www-pastecurl-com"
+  ],
+  "httpie cli": [
+    "www-pastecurl-com"
+  ],
+  "yaytext subscript": [
+    "subsuperscript-com"
+  ],
+  "lingojam tiny text": [
+    "subsuperscript-com"
+  ],
+  "unicode table superscript": [
+    "subsuperscript-com"
+  ],
+  "fsymbols superscript": [
+    "subsuperscript-com"
+  ],
+  "autodesk viewer": [
+    "fomrix-com-stl-viewer"
+  ],
+  "viewstl online": [
+    "fomrix-com-stl-viewer"
+  ],
+  "meshlab desktop": [
+    "fomrix-com-stl-viewer"
+  ],
+  "3d-tool free viewer": [
+    "fomrix-com-stl-viewer"
+  ],
+  "devtoys web": [
+    "quicktinyv2-vercel-app"
+  ],
+  "omni tools": [
+    "quicktinyv2-vercel-app"
+  ],
+  "omni calculator bac": [
+    "drunkcalc-org"
+  ],
+  "calculator.net bac": [
+    "drunkcalc-org"
+  ],
+  "drinkfox bac calculator": [
+    "drunkcalc-org"
+  ],
+  "bactrack app": [
+    "drunkcalc-org"
+  ],
+  "photoshop halftone filter": [
+    "makehalftone-com"
+  ],
+  "vector halftone maker": [
+    "makehalftone-com"
+  ],
+  "halftonepro": [
+    "makehalftone-com"
+  ],
+  "astute graphics phantasm": [
+    "makehalftone-com"
+  ],
+  "marketman recipe costing": [
+    "kitelabs-netlify-app-kitchen"
+  ],
+  "toast food cost calculator": [
+    "kitelabs-netlify-app-kitchen"
+  ],
+  "marginedge recipe management": [
+    "kitelabs-netlify-app-kitchen"
+  ],
+  "fillet for chefs": [
+    "kitelabs-netlify-app-kitchen"
+  ],
+  "kde connect": [
+    "icyzip-com"
+  ],
+  "capcut desktop": [
+    "formweft-com-tools-motion-workbench"
+  ],
+  "clipchamp video editor": [
+    "formweft-com-tools-motion-workbench"
+  ],
+  "kapwing subtitle editor": [
+    "formweft-com-tools-motion-workbench"
+  ],
+  "veed.io video editor": [
+    "formweft-com-tools-motion-workbench"
+  ],
+  "bonsai freelance suite": [
+    "monkeetools-pages-dev"
+  ],
+  "freshbooks free generator": [
+    "monkeetools-pages-dev"
+  ],
+  "adobe acrobat heic to pdf": [
+    "heictopdf-dev"
+  ],
+  "ilovepdf heic to pdf": [
+    "heictopdf-dev"
+  ],
+  "cloudconvert heic converter": [
+    "heictopdf-dev"
+  ],
+  "smallpdf photo converter": [
+    "heictopdf-dev"
+  ],
+  "iloveimg compress": [
+    "compressto100kb-com"
+  ],
+  "compress2go": [
+    "compressto100kb-com"
+  ],
+  "phonearena size comparison": [
+    "sizecompare-app"
+  ],
+  "comparesizes.com": [
+    "sizecompare-app"
+  ],
+  "displaywars": [
+    "sizecompare-app"
+  ],
+  "camerasize.com": [
+    "sizecompare-app"
+  ],
+  "audacity desktop": [
+    "aup4-aivismonitor-com"
+  ],
+  "tenacity audio editor": [
+    "aup4-aivismonitor-com"
+  ],
+  "audiomass web audio": [
+    "aup4-aivismonitor-com"
+  ],
+  "sodaphonic": [
+    "aup4-aivismonitor-com"
+  ],
+  "convertcsv.com": [
+    "dataformatkit-com"
+  ],
+  "csvjson.com": [
+    "dataformatkit-com"
+  ],
+  "tableconvert": [
+    "dataformatkit-com"
+  ],
+  "json to csv converter": [
+    "dataformatkit-com"
+  ],
+  "stitch fiddle": [
+    "crochet-chart-maker-com"
+  ],
+  "chart minder": [
+    "crochet-chart-maker-com"
+  ],
+  "wooltasia": [
+    "crochet-chart-maker-com"
+  ],
+  "flosscross": [
+    "crochet-chart-maker-com"
+  ],
+  "microsoft outlook": [
+    "pst-aivismonitor-com"
+  ],
+  "mozilla thunderbird": [
+    "pst-aivismonitor-com"
+  ],
+  "kernel pst viewer": [
+    "pst-aivismonitor-com"
+  ],
+  "goldfinch e-discovery": [
+    "pst-aivismonitor-com"
+  ],
+  "marked 2": [
+    "markany-ai"
+  ],
+  "turndown web converter": [
+    "markany-ai"
+  ],
+  "dataformatkit": [
+    "markany-ai"
+  ],
+  "texturepacker": [
+    "spritesheettool-com"
+  ],
+  "shoebox": [
+    "spritesheettool-com"
+  ],
+  "free texture packer": [
+    "spritesheettool-com"
+  ],
+  "subtitle edit": [
+    "www-allsubconverter-com",
+    "nextgenailearning-com"
+  ],
+  "aegisub": [
+    "www-allsubconverter-com"
+  ],
+  "happy scribe": [
+    "www-allsubconverter-com",
+    "nextgenailearning-com"
+  ],
+  "adobe acrobat online": [
+    "bytepriva-com-merge-pdf"
+  ],
+  "pdf24": [
+    "bytepriva-com-merge-pdf"
+  ],
+  "openai status page": [
+    "nextreset-ai"
+  ],
+  "downdetector": [
+    "nextreset-ai"
+  ],
+  "statusgator": [
+    "nextreset-ai"
+  ],
+  "isdown": [
+    "nextreset-ai"
+  ],
+  "dubbing apps": [
+    "choicervoicer-games"
+  ],
+  "voiceacting club": [
+    "choicervoicer-games"
+  ],
+  "articulate 360": [
+    "nextgenailearning-com"
+  ],
+  "subly": [
+    "nextgenailearning-com"
+  ],
+  "nerdwallet refinance calculator": [
+    "reficompass-com"
+  ],
+  "zillow refinance calculator": [
+    "reficompass-com"
+  ],
+  "zety": [
+    "carejobs-now-tools-healthcare-cover-letter-generator"
+  ],
+  "resume.io": [
+    "carejobs-now-tools-healthcare-cover-letter-generator"
+  ],
+  "engaging data fire calculator": [
+    "sginsure-sg-1m65-fire-html"
+  ],
+  "walletburst coast fire": [
+    "sginsure-sg-1m65-fire-html"
+  ],
+  "excel": [
+    "sginsure-sg-1m65-fire-html"
+  ]
+}

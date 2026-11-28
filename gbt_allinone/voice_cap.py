@@ -71,6 +71,58 @@ except ImportError:            # 以脚本方式直跑本文件时
 activate_local_dependencies()
 
 
+def _play_inside(path: str) -> dict:
+    """**在 APP 内直接播**，不弹外部播放器（2026-11-27 主人令「播放器别做这种跳转，
+    直接在 APP 里面安装一个，要不然每次都要开，麻烦也讨厌」）。
+
+    三条腿按优先级试，谁成谁上：
+      ① ffplay -nodisp -autoexit —— 无窗口、无播放器 UI、mp3/wav 通吃（首选）
+      ② winsound.PlaySound（仅 wav）—— Windows 原生，零依赖
+      ③ os.startfile —— **最后兜底**（真没别的才用；会弹外部播放器，回执标 external）
+    同步等播完（ffplay/startfile 用 wait），这样"说完了才继续"，不会两句叠在一起。
+    """
+    p = str(path)
+    if not os.path.isfile(p):
+        return {"ok": False, "how": "none", "why": "文件不在：%s" % p[:120]}
+    # ① ffplay（无窗口）
+    import shutil as _sh
+    ff = _sh.which("ffplay") or "C:\\Users\\ADMIN\\AppData\\Local\\Microsoft\\WinGet\\Packages\\" \
+        "Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-8.1.2-full_build\\bin\\ffplay.exe"
+    if ff and os.path.isfile(ff):
+        try:
+            import subprocess as _sp
+            r = _sp.run([ff, "-nodisp", "-autoexit", "-loglevel", "quiet", p],
+                        capture_output=True, timeout=180)
+            if r.returncode == 0:
+                return {"ok": True, "how": "ffplay", "external_window": False}
+        except Exception:                                        # noqa: BLE001
+            pass
+    # ② winsound（要 wav）——mp3 先转 wav
+    try:
+        import winsound
+        wav = p
+        if not p.lower().endswith(".wav"):
+            if ff and os.path.isfile(ff):
+                wav = p + ".play.wav"
+                import subprocess as _sp
+                _sp.run([ff.replace("ffplay", "ffmpeg"), "-y", "-loglevel", "quiet",
+                         "-i", p, wav], capture_output=True, timeout=180)
+            else:
+                wav = ""
+        if wav and os.path.isfile(wav):
+            winsound.PlaySound(wav, winsound.SND_FILENAME)   # 同步播完
+            return {"ok": True, "how": "winsound", "external_window": False}
+    except Exception:                                            # noqa: BLE001
+        pass
+    # ③ 最后兜底：外部播放器（会弹窗，如实标出来）
+    try:
+        os.startfile(p)
+        return {"ok": True, "how": "startfile", "external_window": True,
+                "why": "ffplay/winsound 都不可用 ⇒ 用了外部播放器（会弹窗）"}
+    except Exception as e:                                       # noqa: BLE001
+        return {"ok": False, "how": "none", "why": "%s: %s" % (type(e).__name__, str(e)[:120])}
+
+
 def _edge_tts(text: str, voice: str = "zh-TW-HsiaoChenNeural", out: str | None = None,
               edge_rate: str = "+0%", pitch: str = "+0Hz", volume: str = "+0%",
               play: bool = True) -> dict:
@@ -98,14 +150,17 @@ def _edge_tts(text: str, voice: str = "zh-TW-HsiaoChenNeural", out: str | None =
             return path
 
         path = asyncio.run(_synth())
-        # 播放（安全：os.startfile 不经 shell，不拼命令）
-        # 🔴 2026-10-18 修（主人投诉「还有其他声音参入」时挖到的）：原来**不管调用方要什么**都 startfile 播放，
-        #    于是连 `op=tts`（只要一个文件）也会突然出声 —— 写盘动作不该发声音。
-        #    ⇒ 只有 `play=True`（"念一句"）才播放；`op=tts` 落盘走 play=False。
+        # 播放：2026-11-27 起**在 APP 内直接播**（ffplay 无窗口 / winsound），
+        #   不再无条件 startfile 弹外部播放器（主人：「每次都要开，麻烦也讨厌」）。
+        #   只有前两条腿都不可用时才回落到外部播放器，并在回执里标 external_window。
+        play_info = {"ok": True, "how": "not_requested", "external_window": False}
         if play:
-            os.startfile(path)
+            play_info = _play_inside(path)
         return {"ok": True, "backend": "edge-tts", "voice": voice,
-                "file": path, "spoken": bool(play), "text": text[:80],
+                "file": path, "spoken": bool(play),
+                "play_how": play_info.get("how"),
+                "external_window": play_info.get("external_window", False),
+                "text": text[:80],
                 "edge_rate": edge_rate, "pitch": pitch, "volume": volume}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": f"edge-tts 失败: {str(e)[:160]}"}
@@ -220,8 +275,11 @@ def voicestudio_tts(text: str, profile: str | None = None, language: str | None 
            "audio_id": aid or None, "gen_time_s": gen, "audio_duration_s": dur,
            "profile_id": profile, "language": language, "text": text[:80], "spoken": False}
     if play:
-        os.startfile(str(target))  # 安全：不经 shell
-        res["spoken"] = True
+        # 同样走 APP 内播放（不弹外部播放器）
+        _pi = _play_inside(str(target))
+        res["spoken"] = bool(_pi.get("ok"))
+        res["play_how"] = _pi.get("how")
+        res["external_window"] = _pi.get("external_window", False)
     return res
 
 

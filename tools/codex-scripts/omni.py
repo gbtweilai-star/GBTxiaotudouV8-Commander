@@ -94,13 +94,39 @@ SESSION_SKILL_ROOTS = [
 # 现在一律 `./pyembed/python.exe`（仓内解释器，带 mss/uiautomation/pyautogui）。
 LOCAL_TOOLS = [
     {
+        # 2026-11-27 主人令：「扫描默认使用触手穿透式交叉扫描」——它排第一，是扫描默认首选。
+        "name": "penetrating_cross_scan",
+        "path": "tools/penetrating_cross_scan.py",
+        "desc": "触手穿透式交叉扫描（**扫描默认**）：六步锁链 decompose→spawn→hook→"
+                "cross_validate→detect_omission→trace；每单元≥2 路独立读交叉互证、"
+                "不一致第三路仲裁、覆盖率<100% 有界补扫、全程留痕。"
+                "目标 bindings / registry / tree:<目录>",
+        "triggers": "扫描 穿透 交叉扫描 穿透扫描 交叉验证 无死角 全覆盖 补扫 遗漏 "
+                    "钩子 交叉互证 结构扫描 接线扫描 默认扫描",
+        "invoke": "./pyembed/python.exe tools/penetrating_cross_scan.py scan registry",
+        "variants": {
+            "status": "读引擎口径（六步/并发/交叉路数/重扫轮次）",
+            "scan tree:<目录>": "扫指定树的接线/钩子/交叉/遗漏",
+            "verify <目标>": "只跑钩子交叉（快）",
+            "check <目标>": "只跑遗漏检测",
+            "report": "读最近留痕",
+        },
+        "scopes": [],            # 只读
+        "side_effect": False,
+        "gate": "无需授权；只读+留痕（state/cross_scan_trace.jsonl）",
+    },
+    {
+        # 2026-11-27：传统速扫**降级为深度兜底**（不再当默认）——它的 S 面十项安全判据
+        #   （持久化/远控/IOC/供应链/hosts/伪装扩展名）是穿透扫描没有的一层，能力全保留。
+        #   需要那一层时走 `omni_security_scan op=deep`（已把它接进统一五类入口）。
         "name": "quick_scan",
         "path": "tools/codex-scripts/quick_scan.py",
-        "desc": "全维度故障速扫：七面切分（生产/数据/残骸/三方/装机/索引/测试口径）"
+        "desc": "【传统速扫·深度兜底，非默认】全维度故障速扫：七面切分（生产/数据/残骸/三方/装机/索引/测试口径）"
                 "＋安全面（反病毒可见性·持久化与远控·内容IOC·npm供应链·hosts·伪装扩展名）"
-                "＋自动进化层（台账·病因对账·负对照）",
-        "triggers": "扫描 全维度 无死角 故障 排查 体检 速扫 病毒 木马 后门 恶意 远控 "
-                    "持久化 自启 反病毒 杀毒 defender 排除项 IOC 供应链 收敛 进化",
+                "＋自动进化层（台账·病因对账·负对照）。默认扫描请用 penetrating_cross_scan；"
+                "要这十项安全判据走 omni_security_scan op=deep",
+        "triggers": "全维度 无死角 故障 排查 体检 速扫 病毒 木马 后门 恶意 远控 "
+                    "持久化 自启 反病毒 杀毒 defender 排除项 IOC 供应链 收敛 进化 深度兜底",
         "invoke": "./pyembed/python.exe tools/codex-scripts/quick_scan.py",
         "variants": {
             "--with-tests": "真跑 pytest --collect-only 拿 0 vs N 硬证据",

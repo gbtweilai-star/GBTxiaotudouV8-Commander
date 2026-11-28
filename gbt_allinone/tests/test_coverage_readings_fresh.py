@@ -11,7 +11,8 @@
   B. 读数**新鲜**（≤26 小时；定时环每 6 小时刷新一次，一天停机也给够余量）；
   C. **顶层树数量与盘上一致** —— 多一个 = 新增盲区，少一个 = 读数过期，两种都红。
 
-红了怎么修（直说，不让人猜）：`python tools/coverage_matrix.py sweep`（约 50 秒）
+红了怎么修（直说，不让人猜）：`python tools/codex-scripts/coverage_matrix.py sweep`（约 50 秒；
+2026-11-27 实测修正路径——原写 `tools/coverage_matrix.py` 是错的，脚本实际在 codex-scripts/ 下）
 """
 from __future__ import annotations
 
@@ -43,12 +44,12 @@ class TestCoverageReadingsFresh(unittest.TestCase):
     def test_readings_exist_and_all_green(self):
         """A. 读数在，且全绿（盲区 / 无理由排除 / 视觉面有红 ⇒ 红）。"""
         self.assertTrue(MATRIX.is_file(),
-                        f"还没有覆盖矩阵读数 ⇒ 跑：python tools/coverage_matrix.py sweep")
+                        f"还没有覆盖矩阵读数 ⇒ 跑：python tools/codex-scripts/coverage_matrix.py sweep")
         self.assertTrue(self.d.get("全绿"),
                         f"矩阵不是全绿：盲区 {self.d.get('盲区')} · "
                         f"无理由排除 {self.d.get('无理由排除')} · "
                         f"视觉面 {self.d.get('面E视觉', {}).get('findings')}\n"
-                        f"⇒ 修法：python tools/coverage_matrix.py sweep")
+                        f"⇒ 修法：python tools/codex-scripts/coverage_matrix.py sweep")
 
     def test_readings_are_fresh(self):
         """B. 读数新鲜（≤26h）—— 过期读数不是读数。"""
@@ -57,7 +58,7 @@ class TestCoverageReadingsFresh(unittest.TestCase):
         age_h = (time.time() - time.mktime(time.strptime(at, "%Y-%m-%dT%H:%M:%S"))) / 3600
         self.assertLess(age_h, MAX_AGE_H,
                         f"覆盖读数已过期 {age_h:.1f} 小时（上限 {MAX_AGE_H}h）\n"
-                        f"⇒ 修法：python tools/coverage_matrix.py sweep")
+                        f"⇒ 修法：python tools/codex-scripts/coverage_matrix.py sweep")
 
     def test_no_new_tree_became_a_blind_spot(self):
         """C. **不新增盲区**：盘上的顶层树数量必须与读数一致。
@@ -70,7 +71,7 @@ class TestCoverageReadingsFresh(unittest.TestCase):
         self.assertEqual(recorded, live,
                          f"盘上顶层树 {live} 个，读数里是 {recorded} 个 —— "
                          f"差异就是**新增/消失的面**（新增=盲区，消失=读数过期）\n"
-                         f"⇒ 修法：python tools/coverage_matrix.py sweep")
+                         f"⇒ 修法：python tools/codex-scripts/coverage_matrix.py sweep")
 
     def test_vision_surface_is_hooked(self):
         """E 面单独钉一遍：视觉是我们最敏感的面（那些帧是**主人的整块屏幕**）。"""

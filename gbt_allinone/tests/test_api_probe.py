@@ -346,11 +346,13 @@ class CallSiteWhitelistTests(unittest.TestCase):
         # 登记的是「决定」，不是「让测试变绿」：理由写在这里，改名/挪位即失效。
         ("gbt_allinone/tools/dd_visualizer.py", "_api_read"),
         # 2026-10-17 补登记：`page_scan`（主人令 2026-10-12「按绑定**逐页并发扫**」）。
-        #   `_classify` 逐能力位真调一次取三色读数（绿 / 黄·需参数 / 黄·需授权 / 红），
+        #   逐能力位真调一次取三色读数（绿 / 黄·需参数 / 黄·需授权 / 红），
         #   不带 `probe=True` 的话，**扫描行为本身**就会被写进业务审计 ——
         #   把观察者的足迹伪装成业务足迹，正是上面 dd_visualizer 那条要防的病，同构。
         #   登记的是「决定」不是「让测试变绿」：理由写在这里，改名/挪位即失效。
-        ("gbt_allinone/tools/page_scan.py", "_classify"),
+        #   🔴 2026-11-28：实现里那个闭包从 `_classify` 改名成 `_target`（逐页并发跑的
+        #   线程靶子），**理由一字不变**，故登记项跟着改名 —— 不是新开例外。
+        ("gbt_allinone/tools/page_scan.py", "_target"),
         # 2026-11-04 补登记：`root_cause._cap` —— 根因诊断模块的统一取数口径。
         #   它必须拿**完整信封**（gbt_result.result 里的 verdict / error）才能判根因，
         #   而带 `probe=True` 的理由与上面 dd_visualizer / page_scan 同构：
@@ -367,6 +369,19 @@ class CallSiteWhitelistTests(unittest.TestCase):
         ("gbt_allinone/tentacle/chain_kernel.py", "_cap"),
         ("tools/gen-console-data.py", "_cap"),
         ("tools/probe-one.py", "<module>"),
+        # ── 2026-11-28 补登记（都是"观察者足迹不许写进业务审计"这一条同构理由，不是新开一类例外）──
+        #   面板轮询：`panel_server` 两个只读状态口（蓝牙状态 30s TTL / 感知之手的内部探针），
+        #   与 dd_visualizer 的看板取数完全同构 —— 5s/30s 轮一次，标了 probe 才不会把
+        #   面板的轮询刷成业务足迹；不标就会把审计灌满"call/ok"，真业务被埋掉。
+        ("holo_pet/panel_server.py", "_safe_bt_status"),
+        ("holo_pet/panel_server.py", "_sensory_hand"),
+        #   一次性能力面诊断器（与已登记的 tools/probe-one.py 同族）：
+        #   cap_probe_one 单能力子进程隔离探针 · run_payload_one 单能力带参跑一发 ·
+        #   cap_smoke 全量安全小探针。它们的**全部用途**就是挨个真调能力面取读数，
+        #   标 probe 才不会把自己的观察足迹混进业务审计（同 tools/probe-one.py 理由）。
+        ("tools/cap_probe_one.py", "<module>"),
+        ("tools/run_payload_one.py", "<module>"),
+        ("tools/cap_smoke.py", "main"),
     }
 
     # 诊断脚本区（**结构性**豁免，不是"某几个文件名免检"）。

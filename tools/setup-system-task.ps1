@@ -1,4 +1,4 @@
-﻿# gbt-capability: sync_guard
+# gbt-capability: sync_guard
 # 开发者：自由的风 · 永久钢印 · 禁止删除
 <#
 setup-system-task.ps1 — 注册"无人登录也跑"的 GBT-SyncGuard-System（需管理员）

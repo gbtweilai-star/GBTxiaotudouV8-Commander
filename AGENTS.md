@@ -25,7 +25,42 @@
 
 详细口径见 `docs/原生视觉实时链路.md`。
 
-## 1. 这是什么
+### 全套视觉能力（2026-11-27 主人令：像人一样什么都看得到）
+
+视觉默认 = 万能插自带全套，**不装 huggingface 本地视觉模型**（空壳 CLIPSeg/CLIP-ViT 已隔离，hub 缓存视觉模型数必须为 0）。能力构成：① 整屏 `vision_loop.look/loop`（屏幕像素）；② 通用文字 `vision_ocr`（PP-OCRv5，读中文实测）；③ 可点区块/物体/抠图 `vision_arsenal`（`region_scan` 实测整屏 26 区块、`vision_detect` YOLO11n、`vision_segment` SlimSAM）；④ 图片/视频内容 `understand_image/video`（云端 agnes-2.5-flash）。开源视觉引擎只装 `cv2`+`onnxruntime`（推理引擎非模型），模型复用 `state/models/`（约 395MB），不装 torch/diffusers。
+
+**验证码专用视觉**：`anticap_captcha` 能力位（AntiCAP 3.3.5 MIT，gbt-vendor-intake 招三纯逻辑直取零 torch）——7 个模型在 `_upstream/anticap`（数学题/文字OCR/图标/文字检测/旋转/相似度/滑块，约 239MB），onnxruntime 推理，检测类走我们自己的 yolo。op=status/math/ocr/similarity/rotation/slider/click_icon_order/click_text_order/detect_icon/detect_text/verify。实测 math `3+5→8`、similarity 同图=1.0，6 条判据 `gbt_allinone/tests/test_anticap_cap.py`。**准确率边界如实标注**：个别减法（如 7-2）CRNN 会误读，识别不稳转人工或换云端视觉，不许假报全对。
+
+## 铁律14·先看再动手（不懂必取证）——主人令 2026-11-27
+
+**在使用万能插动手的时候必须先看在动手，如果不懂的东西必须精准抓取核心资料以及
+全网搜索在分析真实度以及关键细节要点在开始，严禁无脑操作。**
+
+机器闸挂在 `gbt_allinone/tools/action_gate.py`（五查）：
+  ① 先看（证据真在盘上）② 新鲜（看过且没变）③ 动脑（hypothesis≥8 字）
+  ④ 不懂必取证：陌生面+有副作用 ⇒ research={query,sources,analysis}（三样齐才放行）
+  ⑤ 有票（写/执行类要主人授权）
+通过后发 gate_id，做完 close 回填「结果+看到了什么」并把该域转熟。
+判据：`gbt_allinone/tests/test_iron_rule14_research_before_act.py`（4 用例，负控判红）。
+熟域登记：`state/action-gate-domains.json`；台账：`state/action_gate.jsonl`。
+
+### 铁律14 补充·看清楚了没有（主人令 2026-11-27 追加）
+
+**不管做什么必须看清楚，不能随便看一眼就胡乱无脑操作。**
+
+这条管的是「先看」那两个字的真假 —— 看过 ≠ 看清楚。四种假看清，一律判违规：
+
+- **只看了枚举/清单**（节点名、模型列表、目录列表）就下结论说"能跑 / 不能跑"。
+  清单只证明"存在"，不证明"怎么用、卡在哪"。必须读实现：源码、配置、真实返回字段。
+- **只读了报错首行**（如 `ServiceUnavailableError`）就当成最终原因，没读完整错误体、
+  没分清是「没算力 / 没鉴权 / 参数不对」哪一层。
+- **把"应该能""大概要""看名字像是"当依据**。依据只能是实测读数。
+- **下过结论又被打脸，却不回头把判断链重写一遍**，下一轮接着用旧结论推。
+
+判断错被纠正时，必须当场说清错在哪一条，而不是只道歉换下一招。适用范围：所有会话、
+所有任务类型，不止万能插、不止 ComfyUI。
+
+## 1. 这是什么## 1. 这是什么
 
 GBT小土豆V8 是一个**协议式认知体**：`gbt_allinone/` 里约 426 个**能力位**（capability slot），
 每个位有独立的 `run(op=..., **kw)` 契约，由一个统一的 `api.run_task(cap, params)` 分派。
@@ -113,9 +148,39 @@ os.replace(tmp, path)          # 同卷原子
 
 这四条是**每次操作的默认动作**，不是提醒项；新会话/任何对话窗口都照此执行，与 §0 视觉链路、§2.4 三条默认叠加生效。
 
+**跨对话窗口单一注入真源**：`gbt_allinone/dialog_defaults.py::GBT_DIALOG_DEFAULTS`。GBT Codex 面板/新建续接线程由 `codex_bridge.default_developer_instructions()` 注入；GBT 对话控制台（自带模型/本地 fallback）由 `tools/console-server.py` 每轮拼到 system prompt，用户自定义 `system_prompt` 只能补充、不能覆盖；console `/api/message` 的 `capability_router` 读屏默认走 `vision_loop.look`，web/file/image 默认先走 `gbt_universal_plug op=dispatch`，安全命令目录的 `commander_dispatch` 内部能力默认走 `gbt_universal_plug op=capability`。Codex 动态工具同样提供 `gbt_universal_plug`（连接点 + 内部能力 + 原 DAG）与 `gbt_native_vision`（原生视觉闭环）；兼容 `gbt_capability` 也代理到主执行器。
+
+**看图片/视频文件两条正门**（2026-11-26 补，用户给图片/视频或问"图里是什么"时必须走，不许答"我看不到"）：①对话直调 `gbt_native_vision op=understand_image|understand_video path=<路径>`；②以万能插为主执行器 `gbt_universal_plug op=plug target=<路径>`（自动生成 `view` 接口）→ `op=invoke verb=view`。两路共用视觉皮层（云视觉 `agnes-2.5-flash` + 本地兜底，视频走 ffmpeg 抽帧）。实现见 `gbt_allinone/tentacle/brain/visual_cortex.py::understand_image/understand_video`。
+
+**媒体保真链**（2026-11-26 主人令「每根触手都能采原版图/视频，喂大模型的中间解析转化要完美，让大模型据原版重新生成给用户看」）：`gbt_universal_plug op=capability kind=media_fidelity payload={op:capture|payload|regenerate}`，实现 `gbt_allinone/media_fidelity.py`。三环硬口径：①capture 原版字节逐字节落盘+sha256；②payload 按魔数原字节直传（不重编码、不丢 alpha），只超限降采样且标 `degraded`，`fidelity.sha256_original==sha256_sent` 才算零失真；③regenerate 把模型回的图原版落盘 + data URL 回前端。`vision_cap.cloud_recognize`（喂模型）与 `console-server._openai_chat`（重生成回流）均已接此链。10 条判据 `gbt_allinone/tests/test_media_fidelity.py`。
+
+**触手军作战条令**（2026-11-26 主人令「亿万根触手每根都要配 LLM 才能协作完成高质量任务；视觉默认人类角度读整屏喂大模型；鼠标键盘按人类操作方式执行不是传统方式；只有固定看那里才聚焦定点」）：实现 `gbt_allinone/tentacle_doctrine.py`，`gbt_universal_plug op=capability kind=tentacle_doctrine` 可调。四条硬口径：**D1** 每根触手执行前经脑接口取决策（共享脑池 `brain_exec.route`：默认本地快脑、判不出升云 LLM，回执带 `brain_decision`）；**D2** 视觉默认读整块显示屏（`look()` 回 `vision_mode=full_screen`）；**D3** 操控只用前台真实键鼠（看→移→点→敲），`click_window_occluded`/`_uia_set_value_*` 这类后台/UIA 传统方式默认拒（`legacy_input_denied`），要 legacy 须显式 `allow_legacy=True` 且回执标 `legacy_input`；**D4** 只有显式 `focus={x,y,w,h}` 才定点聚焦（`focused=True`），是例外不是默认。8 条判据 `gbt_allinone/tests/test_tentacle_doctrine.py`。
+
+**放射式拓扑**（2026-11-26 主人令「以思维导图类似把触手从万能插向外伸就像手臂一样」）：执行拓扑中心=万能插 `run_task`，域臂外环，能力节点沿臂向外，触手末梢从中心逐节伸出。实现 `gbt_allinone/radial_dispatch.py`（op=topology/reach/dispatch），拓扑**读现成** `console_hub.graph()` 不重造域清单（现读 32 域臂 / 431 能力节点）。`gbt_universal_plug op=capability` 默认沿臂放射（回执带 `radial_path` 三关节路径），末梢仍走目标唯一门不绕门，`radial=False` 逃生口退化旧直派。可视化层 `tools/console_pages.py::render_tentacle3d` 早已是这个形状（中心 run_task + 域臂 + 能力节点），执行层现已对齐。8 条判据 `gbt_allinone/tests/test_radial_dispatch.py`。
+
+**本地主权接入**（2026-11-26 主人令「除了云端够不到的，本地所有东西都听我们的；插不上就改，改不了就砍掉按我们能操控的做一个接上，东西还是这个东西但必须听我们的；云端用万能插反向调用算力，付费出算力合理合规」）：实现 `gbt_allinone/local_sovereignty.py`（op=decide/verify），经 `gbt_universal_plug op=capability kind=local_sovereignty` 可调。本地决策树：原生接口→plug、插不上可垫片→adapt、改不了→rebuild（按我们能操控的形状重接同一个东西）、都不行→reject；云端→reverse_cloud（终点 `omni_plug op=ai_control` / `cloud_llm`，借算力跑我们的东西）。每步留痕（trail），只出决策不改造工具、不出网、不绕门（真执行仍走目标唯一门）。10 条判据 `gbt_allinone/tests/test_local_sovereignty.py`。
+
+**固化与进化守卫**（2026-11-26 主人令「以后不管是什么，只要跑通先固化，发现可进化就优化加强，记住这条守则，避免丢失重要东西」）：实现 `gbt_allinone/consolidation_guard.py`（经 `gbt_universal_plug op=capability kind=consolidation_guard` 可调）。三条默认动作：① **跑通即固化**——留外部验证证据（cmd+exit_code+产物）、`consolidate` 落 state/consolidation/ledger.jsonl（只增不减），经验本体仍归 experience_forge（不重造）；② **可进化即加强**——`evolve` 记改动+理由，发现更强/更快/更通用就当场优化；③ **绝不丢失**——进化前后 `snapshot`/`check_loss` 对账能力位不减、固化条目不减、判据文件还在，倒退即 `blocked_loss` 拦下回退，不许标记完成。8 条判据 `gbt_allinone/tests/test_consolidation_guard.py`。
+
+**验收钢印**（2026-11-27 主人令「每次验收必须盖 GBT 钢印，不能没有任何证据，每一条验收必须能追踪到根源」）：实现 `gbt_allinone/verification_seal.py`（经万能插 `op=capability kind=verification_seal`，op=seal/verify_seal/trace/status）。每条验收封成凭证：soul.STAMP 钢印 + 证据（cmd/exit_code/产物，无证据 fail-closed 拒盖）+ 溯源（判据:行/真源路径）+ sha256，落 `state/verification/seals.jsonl` 只增台账。`verify_seal` 重算 sha——内容被改/钢印伪造当场红；`trace(name)` 按验收项追全部历史钢印。`boot-selfcheck.py --seal` 给 50 步验收逐条盖章（实测 50/50，全量验真零篡改）。判据 `gbt_allinone/tests/test_verification_seal.py`（含篡改/伪造钢印证伪）。
+
+**脑眼手嘴同拍 · 禁截图传统动作 · 台湾腔女声**（2026-11-27 主人令「脑眼手嘴同步操作别使用截图插件，在动手这种传统动作必须跟人类一样边看边动手，以及使用台湾腔女声回复」）：看屏/操作现场一律 `vision_loop.loop(goal, expect=..., speak=True)` 一次同拍跑完 **眼（look 连续帧流 eye-stream 75fps·latest() 不阻塞·帧龄≤400ms）→ 脑（think）→ 嘴（说话）→ 手（act）→ 验（verify）**。**禁止「截图→我看→再操作」的割裂传统动作**——那正是本仓承认过的病根（「一帧一停，等于盲人摸象」），不许用截图插件当动手前的替代流程；眼必须走持续帧流，不是每次动作现截一张。**嘴默认台湾腔女声** `zh-TW-HsiaoChenNeural`（曉臻，edge-tts 神经语音，`voice_cap.tts` 内置默认），边看边说边动手（`say_on=before/after/both`）；说话 best-effort，嘴没电（缺包/断网）不阻断眼脑手动。DSH python 已装 `edge-tts` 7.3.1 + `comtypes`；实测「腦眼手嘴同步」合成 ok、voice=`zh-TW-HsiaoChenNeural`。
+
+**感知邻域 · 神经邻域**（2026-11-28 主人令「用触手能力覆盖所有能力，不管是外部插件还是自身原生能力全部覆盖，做到自检神经邻域、感知邻域」）：`op=capability kind=sensory_neighborhood`（op=status/scan/nerve/drift/snapshot/verify）。**三层各取真源**：`self` 自身能力位（注册表 `BENIGN_CAPS`）· `plugin` 外部插件（`cordis.patch.yml` 的 `- id:` 登记行，**不是** node_modules 全量）· `skill` 技能（`skill_atlas.json`）。实测 **444 + 33 + 624 = 1101 单元全部在感知范围内**。`nerve(unit)` 单点定位到层；`scan` 全邻域总账+死层清单；`drift` 比快照抓新增与**消失**（消失更要查）。**任一层取不到标 ok=False+why，不把空集当"没有"**。判据 `gbt_allinone/tests/test_sensory_neighborhood.py`（12 条，含"消失必被抓"证伪）。
+
+**渗透工具选型知识（大脑执行层）**（2026-11-27 主人令「把这些知识能力吸收进大脑执行层，要让她懂得这么使用、什么时候使用都要知道」）：`op=capability kind=pentest_knowledge`（op=status/choose/playbook/coverage/verify）。**四张牌是分工不是排名**——Strix 75,209★ 追趋势（AI 自主渗透代理团队/CI-CD）· Metasploit ~39k★ 立足现实（89% 从业者/3000+ exploit 一条龙）· PayloadsAllTheThings 8.2万★ 查知识（纯参考库）· Nuclei 3.2万★ 执行扫描（模板生态事实标准）。何时用哪个：自动流程进 CI→strix / 明确 CVE 真利用→metasploit / 查 payload 绕过→知识库 / 批量扫已知漏洞→nuclei / 本机不装→our_path。**本机实测四类一个都没装** ⇒ 知识层非执行层，`choose` 如实标 `runnable_locally=false` 并给装法或 our_path，**绝不假装跑过**。本机替代：Strix→`llm_redteam`+`pentest_flow`；Metasploit→`pentest`(仅授权目标)+`sec_chain`；Payloads→知识参考不落盘载荷；Nuclei→`sec_scan`(OWASP+CWE)+`code_audit`。判据 `gbt_allinone/tests/test_pentest_knowledge.py`（13 条）。
+
+**嘴的分场景策略 + 情绪 + APP 内播放**（2026-11-27 主人令「对话的时候要使用语音回复，执行任务的时候可以不需要，但是发现故障和有趣等这些都要使用语音说出来；汇报都要说出来；喜怒哀乐、七情六欲都要加入进去，要不然说话没有人类的感觉；播放器别做这种跳转，直接在 APP 里面安装一个要不然每次都要开麻烦也讨厌」）：走 `op=capability kind=voice_policy`（op=status/should_speak/narrate/verify）——**dialogue 对话说 / report 汇报说 / fault 故障必说 / fun 有趣必说 / task 执行任务静默**（要听可 `force=True`）。情绪走 `kind=voice_emotion`（op=status/detect/prosody/speak/verify）——七情 `happy/angry/sad/fear/love/disgust/desire` + 现代四档 `surprised/excited/serious/playful`，映射 edge-tts 三个韵律参数（喜 `rate+12%/pitch+18Hz`、哀 `rate-18%/pitch-18Hz`…），优先级：显式 > 场景默认（fault=serious/fun=excited）> 按文字自动猜。**播放必须在 APP 内**：`voice_cap._play_inside` 走 `ffplay -nodisp -autoexit`（无窗口）→ `winsound`，**不许 `os.startfile` 弹外部播放器**；回执带 `play_how`/`external_window` 可核（实测 `play_how=ffplay`、`external_window=False`）。判据 `gbt_allinone/tests/test_voice_emotion.py`（11 条）+ `test_voice_policy.py`（10 条）。
+
+**扫描默认 = 触手穿透式交叉扫描**（2026-11-27 主人令「扫描默认使用触手穿透式交叉扫描，把传统扫描清理或停用，补齐触手扫描全方位能力必须做到所有问题无所遁形」）：说"扫描/排查/查毒/查木马/找漏洞"时默认走 `penetrating_cross_scan`（六步锁链 decompose→spawn→hook→cross_validate→detect_omission→trace，每单元 ≥2 路交叉互证、不一致第三路仲裁、覆盖率<100% 有界补扫、全程留痕）；安全五类全覆盖走 `omni_security_scan`（病因 `root_cause` / 故障 `selfscan` / 漏洞 `sec_scan` OWASP+CWE / 病毒 Windows Defender 官方只读 `Get-MpComputerStatus`+`Get-MpThreatDetection` / 木马 进程落点+网络+启动项启发式），op=status/scan/virus/trojan/deep/verify。传统速扫 `quick_scan` **降级为深度兜底**（非默认）：它独家的十项 S 面安全判据（持久化/远控/IOC/供应链/hosts/伪装扩展名/反病毒可见性）经 `omni_security_scan op=deep` 调，能力全保留不丢。安全扫描一律只读检测取证，不擅自隔离/删除/杀进程，处置须显式授权并先备份。判据 `gbt_allinone/tests/test_omni_security_scan.py`（8 条）。
+
+**编码行为纪律 · Karpathy 四条（判据层增补）**（2026-11-28 主人令「直接把这个能力融合进万能插的大脑执行层，我们主模型联通万能插大脑执行层这样不就是原生能力并且懂得这么去做事了吗」）：来源 `multica-ai/andrej-karpathy-skills`（MIT，68 行纯提示词，236,285★），**分两层落，不许混**——**懂的那层是原生的** `gbt_allinone/coding_discipline.py`（296 行：8 阶段 `orient/define/plan/mirror/implement/verify/harden/report` + 9 条不变量 + 10 级验证阶梯 + 28 章宪章摘要；`detect()` 认出编程意图后由 `apply_llm()` 自动注入，被 18 个文件引用。**它本来就在管这事，不许覆盖、不许削弱**）；**拦的那层是新增的** `gbt_allinone/coding_judges.py`（只做能机检的两条，**不重复定义原则文本**——重复必漂移）。原版把「不改无关代码/不做顺手大重构/不清理任务范围外文件」写进 `PHASES['implement']` 与 `INVARIANTS[2]`、「验证阶梯」写进 `VERIFICATION_ORDER`，但那是**语言不是闸**：模型可以读懂、同意、然后照样改。所以把最硬的两条接进 `action_gate` 真拦——`close(diff=真跑的 git diff, touched_files=本次声明改的文件)` 按 hunk 归因，**越界文件**（改了没声明的）或**纯格式化 hunk**（去掉全部空白后增删行完全相同 ⇒ 语义零变化，正是"顺手重新格式化整个文件"的机器指纹）任一出现即 `ok=False` 且**本轮不转熟**；`preflight(verify_steps=[{step, verify}])` 每步必须有可跑 verify，**弱判据**（"能跑"/"看起来对"/"make it work"/"works"）按缺判据算。**兼容保护**：不传新参数时闸的行为与旧版完全一致（不猜仓库状态、不替调用方跑 git），既有能力测试链路不被切断；强制由真源提示词承担，闸负责"传了就别想糊弄"。**为什么不做成能力位**：纯文本硬包成能力位只能让模型"取到文字"，取到 ≠ 遵守，且模型得先想到"去取一次"——循环论证；还会污染 `sensory_neighborhood` 的现算能力数。判据 `gbt_allinone/tests/test_coding_judges.py`（27 条，含"越界必被抓""纯格式化必被抓""只差一字符不许误判成格式化"三条证伪，以及 4 条**原版 `coding_discipline` 不许被削弱**的反向保护——血账：我 2026-11-28 曾用 write 直接覆盖该模块，恢复后才落成判据层）。
+
+**固化按 V8 部署法 + 先看再动**（2026-11-26 主人令补）：① 固化不是直接写生产——先 `mirror_space` + `deployment_rehearsal` 镜像排练，全绿才 `mirror_release` 晋升；`consolidation_guard.consolidate(rehearsed=...)` 默认标 `deploy_status=UNREHEARSED`，不冒充已部署。② 不管做什么先看再动、严禁无脑操作——动手前 `action_gate` preflight 四查：evidence 非空且真在盘上、是新的（≤fresh_s 或 stale_ok+理由）、hypothesis≥8字、写/执行类要有票；拿 `gate_id` 才动，`close` 回填结果；任一不过就停，不盲猜不硬做。
+
 | # | 纪律 | 必须怎么做（现成落点，不另起炉灶） | 违反的后果 |
 |---|---|---|---|
-| **D1 主执行器 = GBT万能插** | 凡要碰触手以外的东西（文件 / 进程 / HTTP / 端口 / 页面 / GUI / 新连接点）| 默认走 `gbt_universal_plug`（动态接口融合层）→ 其 `invoke` 转 `omni_plug` 唯一门；老 `omni_plug` 能力一个没丢，两者并存 | 自己写 `subprocess`/`urllib`/裸 `open` = 绕开插座与作用域门（§2.4 同款） |
+| **D1 主执行器 = GBT万能插** | 所有可执行请求（外部连接点、内部能力、触手命令、多步流程）| 默认走同一个 `gbt_universal_plug`：连接点用 plug/invoke、旧 omni payload 用 dispatch、内部能力用 capability(kind,payload)、多步用原 DAG；最终仍转目标唯一门，保留原 `omni_plug` 能力 | 自己写 `subprocess`/`urllib`/裸 `open` 或直接绕开主入口 = 破坏统一审计/作用域门（§2.4 同款） |
 | **D2 脑·眼·手默认同开、同步执行** | 任何"看+判+动手"的操作 | 默认打开并一次同拍跑：`vision_loop.loop(goal, dry=False, expect=...)` —— ①眼 `look()` ②脑 `think()` ③手 `act()` ④验 `verify()`；眼没看到/脑 BLOCKED 就停下，**绝不盲动** | 截图转文字盲操作、单帧当实时、动手后不验 —— §0 明令禁止 |
 | **D3 排查故障 = 触手监控全部关联链路** | 改任何代码/配置前，以及排查故障时 | 先用触手把故障区块**关联的所有链路**都纳入监控：`impact_check op=impact {"targets":[...],"depth":N}`（改前查 1 跳必验 + 强依赖面；`wiring.json` 邻接图）→ 动后 `op=recent` 看万能插这动撞到谁 → `cross_scan`/`truth_scan`（跨维一致性）→ `shadow_check`（影子/非限定引用）；**看得全才动手**，避免修一处坏一处 | 只看单点就改 = 拿运气换进度；影子模块被误引用 = 静默解析错位 |
 | **D4 修复与部署走镜像多维空间** | 任何"改完要部署/晋升"的动作 | 全程在镜像隔离带做：`mirror_space` 的 `dimension/reality` 任意改 + `mirror_plan`→`mirror_rehearse`（排练验证）→ 通过后才 `mirror_release`（内部 `deployment_rehearsal.release()` → `mirror_space.ascend()` **唯一生产写入**）；复杂改动先用 `room_space` 开隔离房间排练（房间不碰全局 reality）；`qiankun` 走完整镜像→验证→晋升链。**绝不绕过 rehearsal 直接 ascend/release** | 跳过排练直写生产 = 污染面板；`ascend` 是唯一生产写入口，门在 policy.py:520-544（deploy_publish / deploy_force，owner_override 不自带授权） |

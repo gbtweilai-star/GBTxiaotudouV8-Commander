@@ -486,3 +486,13 @@ desktop-humanoid/bridge.err
 !/runtime/**# 取反规则排在后面会覆盖前面的 *.pyc —— 这里补回来（只在 runtime/ 内）
 runtime/**/__pycache__/
 *runtime*/*.pyc
+# ============================================================================
+# 2026-11-28 补：推送前实测 —— git add -A 会吞下 15542 个文件，其中 96.7% 是噪音
+# 实测体积：skills/ppt-master = 12849 文件/35.3MB（tabler/simple-icons 等图标库）
+#           external/          = 23602 文件/535MB（ComfyUI 第三方节点、Nanobrowser 原包）
+# 这两块是素材与第三方源码，不入库；必要时按需从上游重新获取。
+# ============================================================================
+# 图标/模板素材库（PPT 技能用，不是代码）
+skills/ppt-master/templates/
+# 第三方源码与外部件（ComfyUI custom_nodes、Nanobrowser 原包等）
+external/

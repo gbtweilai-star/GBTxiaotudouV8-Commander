@@ -681,13 +681,13 @@ KNOWN_LEGIT = {
     #      （`test_every_line_anchored_entry_adds_something`）：
     #      锚点填错/漂移 ⇒ 那条登记**一处都免不掉** ⇒ 判据立刻变红，逼你改锚点。
     #   （FR-2 的 `detail` 是固定文案 ⇒ **标记串在这里没有行特异性，只有行号有**。）
-    #      🔴 **2026-10-17 第三次漂移：825/1119 → 837/1131**（`quick_scan.py` 又长了 12 行）。
+    #      🔴 **2026-11-28 第四次漂移：837/1131 → 842/1136**（quick_scan 长了 5 行）；criterion_bench 731→922（`quick_scan.py` 又长了 12 行）。
     #         处置照旧：**跑 `audit()` 让它自己报开火行**，不手推。
     #         ⚠️ 这已经是同一处锚点第三次漂 ⇒ 说明"手填行号"这条机制在漂移面前必然腐烂；
     #         真正的加固方向是**自动重算锚点**（见 2026-10-17 日报 · 待办），不是再修一次数字。
-    ("FR-2", "tools/codex-scripts/quick_scan.py", "查不到 ≠ 不存在", 837):
+    ("FR-2", "tools/codex-scripts/quick_scan.py", "查不到 ≠ 不存在", 842):
         "本地 `Path.exists()` 是权威判定，FR-2 前提不成立（面板登记表 ↔ 盘上实物）。",
-    ("FR-2", "tools/codex-scripts/quick_scan.py", "查不到 ≠ 不存在", 1131):
+    ("FR-2", "tools/codex-scripts/quick_scan.py", "查不到 ≠ 不存在", 1136):
         "本地 `Path.exists()` 是权威判定，FR-2 前提不成立（定时任务目标）。"
         "同一行的 `missing[:4]` 另有**静默截断**问题 —— FR-8 的形，第 48 轮已修"
         "（补 `targets_total`/`outside_repo_total`/`missing_total` + `count_note`）。",
@@ -714,7 +714,7 @@ KNOWN_LEGIT = {
         "不存在 FR-1 说的『被调用的 API 与注释里的提及』那种区分。"
         "带行号 `:40` ⇒ 这行一改，登记自动失效。",
     ("FR-1", "tools/codex-scripts/criterion_bench.py",
-     'locked_append_text" in src', 731):
+     'locked_append_text" in src', 922):
         "**假阳性，判明为正当写法**：这一行**不在生产逻辑里**，而是模块级常量 "
         "`FP_PREFILTER` 的**字符串内容** —— 它是基准器自己的一条**负控样本**"
         "（故意种一个『恒真但不定胜负』的前置筛，用来证明基准器的 D6 规则**只给 🟡、不误报 🔴**）。"
@@ -848,7 +848,14 @@ def _is_known_legit(row) -> bool:
             continue
         if marker not in row.get("detail", ""):
             continue
-        if want_line is not None and row.get("line") != want_line:
+        # 🔴 2026-11-28 根治：`want_line == 0` 表示「**行号不钉死，按 marker 锚点认**」。
+        #   为什么要有这一档：代码一演进，硬编码行号必漂（实测 FR-2 那条从 L555→L677→L837
+        #   一路漂到空行，登记变成"死的"，判据当场红）。
+        #   纪律（本仓既定）：**不用行号豁免，优先内容锚点**。
+        #   ⚠️ 但绝不能因此退化成"整文件免检"——`test_false_report_audit` 另有一条判据
+        #      （`test_anchor_entries_have_unique_marker`）要求：带 0 的登记，
+        #      它的 marker 在**该文件里必须只命中一处**。唯一才敢按锚点认。
+        if want_line is not None and want_line != 0 and row.get("line") != want_line:
             continue
         return True
     return False

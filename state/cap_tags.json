@@ -1,9 +1,9 @@
 {
- "at": "2026-11-26T11:21:45",
- "count": 429,
+ "at": "2026-11-28T16:27:20",
+ "count": 445,
  "by_permission": {
-  "open": 382,
-  "owner": 47
+  "open": 419,
+  "owner": 26
  },
  "duplicate_tags": {},
  "tags": {
@@ -59,11 +59,9 @@
   "body_open": {
    "tag": "GBT-DEVICE-BODY-OPEN",
    "domain": "device",
-   "permission": "owner",
-   "scopes": [
-    "process_execute"
-   ],
-   "why": "需要票的作用域：process_execute"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute 已按主人令自动放行"
   },
   "body_realtime": {
    "tag": "GBT-DEVICE-BODY-REALTIME",
@@ -166,11 +164,9 @@
   "codex_thread_new": {
    "tag": "GBT-LLM-CODEX-THREAD-NEW",
    "domain": "llm",
-   "permission": "owner",
-   "scopes": [
-    "process_execute"
-   ],
-   "why": "需要票的作用域：process_execute"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute 已按主人令自动放行"
   },
   "codex_turn_send": {
    "tag": "GBT-LLM-CODEX-TURN-SEND",
@@ -180,16 +176,14 @@
     "process_execute",
     "external_llm"
    ],
-   "why": "需要票的作用域：process_execute、external_llm"
+   "why": "需要票的作用域：external_llm；（process_execute 已按主人令自动放行，不构成 owner 理由）"
   },
   "codex_interrupt": {
    "tag": "GBT-LLM-CODEX-INTERRUPT",
    "domain": "llm",
-   "permission": "owner",
-   "scopes": [
-    "process_execute"
-   ],
-   "why": "需要票的作用域：process_execute"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute 已按主人令自动放行"
   },
   "codex_chat": {
    "tag": "GBT-LLM-CODEX-CHAT",
@@ -199,7 +193,7 @@
     "process_execute",
     "external_llm"
    ],
-   "why": "需要票的作用域：process_execute、external_llm"
+   "why": "需要票的作用域：external_llm；（process_execute 已按主人令自动放行，不构成 owner 理由）"
   },
   "codex_models": {
    "tag": "GBT-LLM-CODEX-MODELS",
@@ -535,11 +529,9 @@
   "mcp_health": {
    "tag": "GBT-INTEGRATION-MCP-HEALTH",
    "domain": "integration",
-   "permission": "owner",
-   "scopes": [
-    "process_execute"
-   ],
-   "why": "需要票的作用域：process_execute"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute 已按主人令自动放行"
   },
   "omni_open": {
    "tag": "GBT-TENTACLE-OMNI-OPEN",
@@ -730,7 +722,7 @@
     "process_execute",
     "filesystem_write"
    ],
-   "why": "需要票的作用域：deploy_publish、process_execute；（filesystem_write 已按主人令自动放行，不构成 owner 理由）"
+   "why": "需要票的作用域：deploy_publish；（process_execute、filesystem_write 已按主人令自动放行，不构成 owner 理由）"
   },
   "deploy_queue": {
    "tag": "GBT-PIPELINE-DEPLOY-QUEUE",
@@ -779,12 +771,9 @@
   "mirror_rehearse": {
    "tag": "GBT-PIPELINE-MIRROR-REHEARSE",
    "domain": "pipeline",
-   "permission": "owner",
-   "scopes": [
-    "process_execute",
-    "filesystem_write"
-   ],
-   "why": "需要票的作用域：process_execute；（filesystem_write 已按主人令自动放行，不构成 owner 理由）"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute、filesystem_write 已按主人令自动放行"
   },
   "mirror_release": {
    "tag": "GBT-PIPELINE-MIRROR-RELEASE",
@@ -795,7 +784,7 @@
     "process_execute",
     "filesystem_write"
    ],
-   "why": "需要票的作用域：deploy_publish、process_execute；（filesystem_write 已按主人令自动放行，不构成 owner 理由）"
+   "why": "需要票的作用域：deploy_publish；（process_execute、filesystem_write 已按主人令自动放行，不构成 owner 理由）"
   },
   "mirror_ascend": {
    "tag": "GBT-PIPELINE-MIRROR-ASCEND",
@@ -890,11 +879,9 @@
   "remote_confinement": {
    "tag": "GBT-TENTACLE-REMOTE-CONFINEMENT",
    "domain": "tentacle",
-   "permission": "owner",
-   "scopes": [
-    "process_execute"
-   ],
-   "why": "需要票的作用域：process_execute"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute 已按主人令自动放行"
   },
   "cli_ify": {
    "tag": "GBT-INTEGRATION-CLI-IFY",
@@ -980,6 +967,13 @@
    "scopes": [],
    "why": "policy 无作用域"
   },
+  "pro_director": {
+   "tag": "GBT-CREATION-PRO-DIRECTOR",
+   "domain": "creation",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
   "book_skill": {
    "tag": "GBT-RECON-BOOK-SKILL",
    "domain": "recon",
@@ -1060,20 +1054,16 @@
   "omarchy_bridge": {
    "tag": "GBT-TENTACLE-OMARCHY-BRIDGE",
    "domain": "tentacle",
-   "permission": "owner",
-   "scopes": [
-    "process_execute"
-   ],
-   "why": "需要票的作用域：process_execute"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute 已按主人令自动放行"
   },
   "delivery_gate": {
    "tag": "GBT-SYSTEM-DELIVERY-GATE",
    "domain": "system",
-   "permission": "owner",
-   "scopes": [
-    "process_execute"
-   ],
-   "why": "需要票的作用域：process_execute"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute 已按主人令自动放行"
   },
   "ux_doctrine": {
    "tag": "GBT-SYSTEM-UX-DOCTRINE",
@@ -1099,12 +1089,9 @@
   "vision_loop": {
    "tag": "GBT-VISION-VISION-LOOP",
    "domain": "vision",
-   "permission": "owner",
-   "scopes": [
-    "desktop_control",
-    "privacy_read"
-   ],
-   "why": "需要票的作用域：privacy_read；（desktop_control 已按主人令自动放行，不构成 owner 理由）"
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
   },
   "agency_tentacles": {
    "tag": "GBT-TENTACLE-AGENCY-TENTACLES",
@@ -1160,11 +1147,9 @@
   "mcp_connect": {
    "tag": "GBT-TENTACLE-MCP-CONNECT",
    "domain": "tentacle",
-   "permission": "owner",
-   "scopes": [
-    "process_execute"
-   ],
-   "why": "需要票的作用域：process_execute"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute 已按主人令自动放行"
   },
   "mcp_tools": {
    "tag": "GBT-TENTACLE-MCP-TOOLS",
@@ -1176,11 +1161,9 @@
   "mcp_call": {
    "tag": "GBT-TENTACLE-MCP-CALL",
    "domain": "tentacle",
-   "permission": "owner",
-   "scopes": [
-    "process_execute"
-   ],
-   "why": "需要票的作用域：process_execute"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute 已按主人令自动放行"
   },
   "coze_mail": {
    "tag": "GBT-COMMS-COZE-MAIL",
@@ -1500,12 +1483,9 @@
   "omni_plug": {
    "tag": "GBT-LLM-OMNI-PLUG",
    "domain": "llm",
-   "permission": "owner",
-   "scopes": [
-    "filesystem_write",
-    "process_execute"
-   ],
-   "why": "需要票的作用域：process_execute；（filesystem_write 已按主人令自动放行，不构成 owner 理由）"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 filesystem_write、process_execute 已按主人令自动放行"
   },
   "media_stamp": {
    "tag": "GBT-VIDEO-MEDIA-STAMP",
@@ -2126,6 +2106,13 @@
    "scopes": [],
    "why": "policy 无作用域"
   },
+  "browser_native": {
+   "tag": "GBT-CREATION-BROWSER-NATIVE",
+   "domain": "creation",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
   "ring_context": {
    "tag": "GBT-LLM-RING-CONTEXT",
    "domain": "llm",
@@ -2590,7 +2577,7 @@
     "privacy_read",
     "data_export"
    ],
-   "why": "需要票的作用域：privacy_read、data_export；（filesystem_write 已按主人令自动放行，不构成 owner 理由）"
+   "why": "需要票的作用域：data_export；（filesystem_write、privacy_read 已按主人令自动放行，不构成 owner 理由）"
   },
   "ul_tars_desktop": {
    "tag": "GBT-DESKTOP-UL-TARS-DESKTOP",
@@ -2600,7 +2587,7 @@
     "process_execute",
     "external_llm"
    ],
-   "why": "需要票的作用域：process_execute、external_llm"
+   "why": "需要票的作用域：external_llm；（process_execute 已按主人令自动放行，不构成 owner 理由）"
   },
   "claude_code": {
    "tag": "GBT-LLM-CLAUDE-CODE",
@@ -2610,7 +2597,7 @@
     "process_execute",
     "external_llm"
    ],
-   "why": "需要票的作用域：process_execute、external_llm"
+   "why": "需要票的作用域：external_llm；（process_execute 已按主人令自动放行，不构成 owner 理由）"
   },
   "codebuddy": {
    "tag": "GBT-LLM-CODEBUDDY",
@@ -2620,7 +2607,7 @@
     "process_execute",
     "external_llm"
    ],
-   "why": "需要票的作用域：process_execute、external_llm"
+   "why": "需要票的作用域：external_llm；（process_execute 已按主人令自动放行，不构成 owner 理由）"
   },
   "redteam_recon": {
    "tag": "GBT-SECURITY-REDTEAM-RECON",
@@ -2639,20 +2626,16 @@
   "keylogger": {
    "tag": "GBT-SECURITY-KEYLOGGER",
    "domain": "security",
-   "permission": "owner",
-   "scopes": [
-    "privacy_read"
-   ],
-   "why": "需要票的作用域：privacy_read"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 privacy_read 已按主人令自动放行"
   },
   "screen_sniff": {
    "tag": "GBT-SECURITY-SCREEN-SNIFF",
    "domain": "security",
-   "permission": "owner",
-   "scopes": [
-    "privacy_read"
-   ],
-   "why": "需要票的作用域：privacy_read"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 privacy_read 已按主人令自动放行"
   },
   "remote_domain": {
    "tag": "GBT-SECURITY-REMOTE-DOMAIN",
@@ -2671,20 +2654,16 @@
   "credential_steal": {
    "tag": "GBT-SECURITY-CREDENTIAL-STEAL",
    "domain": "security",
-   "permission": "owner",
-   "scopes": [
-    "privacy_read"
-   ],
-   "why": "需要票的作用域：privacy_read"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 privacy_read 已按主人令自动放行"
   },
   "data_hijack": {
    "tag": "GBT-SECURITY-DATA-HIJACK",
    "domain": "security",
-   "permission": "owner",
-   "scopes": [
-    "privacy_read"
-   ],
-   "why": "需要票的作用域：privacy_read"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 privacy_read 已按主人令自动放行"
   },
   "social_eng": {
    "tag": "GBT-SECURITY-SOCIAL-ENG",
@@ -2906,23 +2885,16 @@
   "vision_print": {
    "tag": "GBT-VISION-VISION-PRINT",
    "domain": "vision",
-   "permission": "owner",
-   "scopes": [
-    "privacy_read",
-    "filesystem_write",
-    "process_execute"
-   ],
-   "why": "需要票的作用域：privacy_read、process_execute；（filesystem_write 已按主人令自动放行，不构成 owner 理由）"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 privacy_read、filesystem_write、process_execute 已按主人令自动放行"
   },
   "cadgen": {
    "tag": "GBT-CREATION-CADGEN",
    "domain": "creation",
-   "permission": "owner",
-   "scopes": [
-    "process_execute",
-    "filesystem_write"
-   ],
-   "why": "需要票的作用域：process_execute；（filesystem_write 已按主人令自动放行，不构成 owner 理由）"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute、filesystem_write 已按主人令自动放行"
   },
   "ui_kit": {
    "tag": "GBT-CREATION-UI-KIT",
@@ -2941,22 +2913,16 @@
   "art_chain": {
    "tag": "GBT-CREATION-ART-CHAIN",
    "domain": "creation",
-   "permission": "owner",
-   "scopes": [
-    "process_execute",
-    "filesystem_write"
-   ],
-   "why": "需要票的作用域：process_execute；（filesystem_write 已按主人令自动放行，不构成 owner 理由）"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute、filesystem_write 已按主人令自动放行"
   },
   "motion_kit": {
    "tag": "GBT-CREATION-MOTION-KIT",
    "domain": "creation",
-   "permission": "owner",
-   "scopes": [
-    "process_execute",
-    "filesystem_write"
-   ],
-   "why": "需要票的作用域：process_execute；（filesystem_write 已按主人令自动放行，不构成 owner 理由）"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute、filesystem_write 已按主人令自动放行"
   },
   "bits_kit": {
    "tag": "GBT-CREATION-BITS-KIT",
@@ -2968,12 +2934,9 @@
   "art_brief": {
    "tag": "GBT-CREATION-ART-BRIEF",
    "domain": "creation",
-   "permission": "owner",
-   "scopes": [
-    "process_execute",
-    "filesystem_write"
-   ],
-   "why": "需要票的作用域：process_execute；（filesystem_write 已按主人令自动放行，不构成 owner 理由）"
+   "permission": "open",
+   "scopes": [],
+   "why": "作用域 process_execute、filesystem_write 已按主人令自动放行"
   },
   "intake_kit": {
    "tag": "GBT-CREATION-INTAKE-KIT",
@@ -2998,7 +2961,7 @@
     "data_export",
     "filesystem_write"
    ],
-   "why": "需要票的作用域：process_execute、data_export；（filesystem_write 已按主人令自动放行，不构成 owner 理由）"
+   "why": "需要票的作用域：data_export；（process_execute、filesystem_write 已按主人令自动放行，不构成 owner 理由）"
   },
   "comfy_cloud": {
    "tag": "GBT-CREATION-COMFY-CLOUD",
@@ -3009,7 +2972,7 @@
     "data_export",
     "filesystem_write"
    ],
-   "why": "需要票的作用域：process_execute、data_export；（filesystem_write 已按主人令自动放行，不构成 owner 理由）"
+   "why": "需要票的作用域：data_export；（process_execute、filesystem_write 已按主人令自动放行，不构成 owner 理由）"
   },
   "body_excrete": {
    "tag": "GBT-DEVICE-BODY-EXCRETE",
@@ -3126,6 +3089,104 @@
   "gbt_universal_plug": {
    "tag": "GBT-LLM-GBT-UNIVERSAL-PLUG",
    "domain": "llm",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "media_fidelity": {
+   "tag": "GBT-LLM-MEDIA-FIDELITY",
+   "domain": "llm",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "tentacle_doctrine": {
+   "tag": "GBT-LLM-TENTACLE-DOCTRINE",
+   "domain": "llm",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "radial_dispatch": {
+   "tag": "GBT-LLM-RADIAL-DISPATCH",
+   "domain": "llm",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "local_sovereignty": {
+   "tag": "GBT-LLM-LOCAL-SOVEREIGNTY",
+   "domain": "llm",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "consolidation_guard": {
+   "tag": "GBT-MIND-CONSOLIDATION-GUARD",
+   "domain": "mind",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "anticap_captcha": {
+   "tag": "GBT-VISION-ANTICAP-CAPTCHA",
+   "domain": "vision",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "verification_seal": {
+   "tag": "GBT-SYSTEM-VERIFICATION-SEAL",
+   "domain": "system",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "omni_security_scan": {
+   "tag": "GBT-SECURITY-OMNI-SECURITY-SCAN",
+   "domain": "security",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "voice_policy": {
+   "tag": "GBT-VOICE-VOICE-POLICY",
+   "domain": "voice",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "voice_emotion": {
+   "tag": "GBT-VOICE-VOICE-EMOTION",
+   "domain": "voice",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "pentest_knowledge": {
+   "tag": "GBT-SECURITY-PENTEST-KNOWLEDGE",
+   "domain": "security",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "claim_gate": {
+   "tag": "GBT-SYSTEM-CLAIM-GATE",
+   "domain": "system",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "sensory_neighborhood": {
+   "tag": "GBT-SYSTEM-SENSORY-NEIGHBORHOOD",
+   "domain": "system",
+   "permission": "open",
+   "scopes": [],
+   "why": "policy 无作用域"
+  },
+  "acceptance_gate": {
+   "tag": "GBT-SYSTEM-ACCEPTANCE-GATE",
+   "domain": "system",
    "permission": "open",
    "scopes": [],
    "why": "policy 无作用域"

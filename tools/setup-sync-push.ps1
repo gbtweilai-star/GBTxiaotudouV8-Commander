@@ -1,4 +1,4 @@
-﻿# gbt-capability: sync_guard
+# gbt-capability: sync_guard
 # 开发者：自由的风 · 永久钢印 · 禁止删除
 <#
 setup-sync-push.ps1 — 配置双仓巡检的外部推送通道（写 state/sync_push.json，计划任务也能读）

@@ -1,4 +1,4 @@
-﻿# camera-winrt-video.ps1 — WinRT MediaCapture 录制一段视频（连续相机路径）
+# camera-winrt-video.ps1 — WinRT MediaCapture 录制一段视频（连续相机路径）
 param(
   [string]$OutFile = "camera-winrt.mp4",
   [double]$Seconds = 3.0,

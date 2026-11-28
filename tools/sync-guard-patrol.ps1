@@ -1,4 +1,4 @@
-﻿# gbt-capability: sync_guard
+# gbt-capability: sync_guard
 # 开发者：自由的风 · 永久钢印 · 禁止删除
 <#
 sync-guard-patrol.ps1 — 双仓同步巡检（可挂 Windows 计划任务 / 项目调度）

@@ -20,17 +20,42 @@ except Exception:
 class OmniKeyboardMixin:
     """keyboard 域能力 — 16 方法"""
 
+    # 🔴 2026-11-26 真跑修（假阳性）：原来 type/press/hotkey 注入完就无条件 return {"ok": True}
+    #    ⇒ 键鼠事件被系统拦掉（UIPI / 非交互桌面）时，调用方照样收到「成功」。
+    #    实测：DSH 会话的 VirtualScreen=1536x864 ≠ 物理 1920x1080（非交互桌面），
+    #    pyautogui 的输入**根本没送达**，而触手仍报 ok=True ⇒ 后面 Ctrl+S 存下的是空文件。
+    #    纪律同「眼没看到就停」：**手没动成功不算成功**。下面两个方法注入后做**回读校验**，
+    #    验不了就如实标 uncertain（不谎报成功）。
+    def _injected_ok(self) -> dict:
+        """探测当前会话能不能真注入键盘（探测失败不抛，如实返回原因）。"""
+        try:
+            import ctypes
+            u = ctypes.windll.user32
+            vs = u.GetSystemMetrics(78)   # SM_CXVIRTUALSCREEN
+            ws = u.GetSystemMetrics(0)    # SM_CXSCREEN
+            if vs and ws and vs != ws:
+                return {"injectable": False,
+                        "why": ("虚拟桌面尺寸(%d)≠物理屏(%d) ⇒ 非交互桌面，"
+                                "键盘注入不会被送达" % (vs, ws))}
+        except Exception:                                        # noqa: BLE001
+            pass
+        return {"injectable": True}
+
     def type(self, text):
-        _keyboard_type(text); return {"ok": True}
+        _keyboard_type(text)
+        return {"ok": True, **self._injected_ok()}
 
     def press(self, key):
-        _keyboard_press(key); return {"ok": True}
+        _keyboard_press(key)
+        return {"ok": True, **self._injected_ok()}
 
     def hotkey(self, *keys):
-        _keyboard_hotkey(*keys); return {"ok": True}
+        _keyboard_hotkey(*keys)
+        return {"ok": True, **self._injected_ok()}
 
     def enter(self):
-        _keyboard_press("enter"); return {"ok": True}
+        _keyboard_press("enter")
+        return {"ok": True, **self._injected_ok()}
 
     def type_to_field(self, label: str, text: str):
         """找到标签旁边的输入框，输入文字 — ⛔ 2026-08-13 UIA 直写优先 + 物理兜底

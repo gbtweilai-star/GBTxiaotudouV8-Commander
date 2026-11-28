@@ -70,6 +70,14 @@ class IrreversibleStaysGated(unittest.TestCase):
                       "写入/未知动作仍然挂 data_export")
 
     def test_the_rest_of_the_table_is_untouched(self):
+        # 2026-11-28 判据修正（不是放宽）：policy 从 11-27 起把**免票 scope 移进 `observed`**，
+        #   `scopes` 只留仍要票的（policy.py:84「免票不能把审计做成失明」）。
+        #   所以"这张表没被本刀动到"要看 `scopes | observed` 的并集——
+        #   否则 audio_output（11-27 令已免票）这类会被误判成"被动了"。
+        def _touched(kind, payload):
+            d = policy.evaluate(kind, payload)
+            return set(d.scopes) | set(getattr(d, "observed", ()) or ())
+
         cases = [
             ("create", {"op": "write"}, "filesystem_write"),
             ("pipeline_submit", {}, "deploy_publish"),
@@ -79,7 +87,8 @@ class IrreversibleStaysGated(unittest.TestCase):
             ("voice", {"op": "tts"}, "audio_output"),   # 主人 2026-09-18 拍板显式化 ⇒ 不动
         ]
         for kind, payload, scope in cases:
-            self.assertIn(scope, _scopes(kind, payload), f"{kind} 的 {scope} 不该被本刀动到")
+            self.assertIn(scope, _touched(kind, payload),
+                          f"{kind} 的 {scope} 不该被本刀动到（scopes+observed 都没有）")
 
 
 if __name__ == "__main__":

@@ -593,6 +593,12 @@ def _run_benign(kind, payload, policy_decision=None):
     if kind == "llm_status":
         from .llm import bridge as LB
         return LB.status()
+    if kind == "model_sync":
+        # 模型统一同步层（主人令 2026-11-28）：会话模型真源 -> 天真导演/剪辑跟随 -> 外部接口保留
+        from . import model_sync as _ms
+        _p = dict(payload or {})
+        _op = str(_p.get("action") or _p.get("op") or "status").strip().lower()
+        return _ms.run(_op, **{k: v for k, v in _p.items() if k not in ("action", "op")})
     if kind == "cloud_llm":
         # 🔴 2026-11-10 修（实测假成功）：这里原来分派给 `llm/cloud_llm_cap.py` ——
         #   那是**另一份实现**，只认 `op` 不认 `action`，且 chat 要 provider 密钥齐全。
@@ -1084,6 +1090,13 @@ def _run_benign(kind, payload, policy_decision=None):
         # 铁律：闸是唯一真源（产物不过闸不许落盘）· 白名单 fail-closed。
         from .tools import comfy_native as _cn
         return _cn.run(payload or {})
+    if kind == "browser_native":
+        # **Nanobrowser 原生能力位**（主人令 2026-11-28「把 ComfyUI 和 Nanobrowser 化为 GBT 天真的原生能力」）：
+        # 浏览器代理不再靠"开个网站手点"，走万能插唯一门直调。链路 = 本机 Nanobrowser 网页控制台(8788)
+        # + 真实 Chrome(CDP 9223)；控制层是 Nanobrowser 原版 browser-control，宿主已换成 Node+puppeteer。
+        # 只读 op 免门；动作 op（open/click/type/navigate/drag/eval）改浏览器状态，回执带真实结果。
+        from .tools import browser_native as _bn
+        return _bn.run(payload or {})
     if kind == "one_shot":
         # 一句话 → 全链计划（只读；写盘要过门）
         from .tools import one_shot as _os
@@ -1961,6 +1974,11 @@ def _run_benign(kind, payload, policy_decision=None):
         from . import shot_director as _sd
         p = payload or {}
         return _sd.run(p.get("op", "plan"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "pro_director":
+        # 职业导演（Toonflow 全链 · 22,906★）：全只读（plan/brief/timeline/assets/staging/performance/prompt20/prompt25/audit/methods/story/visual/color/adapt/check/route）
+        from . import pro_director as _pd
+        p = payload or {}
+        return _pd.run(p.get("op", "plan"), **{k: v for k, v in p.items() if k != "op"})
     if kind == "book_skill":
         # 书→技能：全只读（plan/contract/extract/pack/budget/check/route）
         from . import book_skill as _bs
@@ -2047,6 +2065,76 @@ def _run_benign(kind, payload, policy_decision=None):
         from . import vision_loop as _vl
         p = payload or {}
         return _vl.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "media_fidelity":
+        # 媒体保真链：采集原版→转化保真→重生成回流（只做数据变换，模型调用走各自门）
+        from . import media_fidelity as _mf
+        p = payload or {}
+        return _mf.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "tentacle_doctrine":
+        # 触手军作战条令：每根触手有脑接口 + 全景视觉默认 + 人类键鼠 + 定点例外
+        from . import tentacle_doctrine as _td
+        p = payload or {}
+        return _td.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "radial_dispatch":
+        # 放射分派：中心万能插 → 域臂 → 能力节 → 触手末梢（末梢仍走目标唯一门）
+        from . import radial_dispatch as _rd
+        p = payload or {}
+        return _rd.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "local_sovereignty":
+        # 本地主权接入：本地插不上就改/改不了就重接；云端反向借算力（只出决策，不绕门）
+        from . import local_sovereignty as _ls
+        p = payload or {}
+        return _ls.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "consolidation_guard":
+        # 固化与进化守卫：跑通即固化·可进化即加强·绝不丢失（进化前后对账，倒退就拦）
+        from . import consolidation_guard as _cg
+        p = payload or {}
+        return _cg.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "anticap_captcha":
+        # AntiCAP 验证码专用视觉（招三纯逻辑直取，零 torch；检测类走我们自己的 yolo）
+        from .tools import anticap_cap as _ac
+        p = payload or {}
+        return _ac.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "verification_seal":
+        # 验收钢印：每条验收盖 GBT 钢印 + 证据 + 溯源 + sha，可 verify/trace
+        from . import verification_seal as _vs
+        p = payload or {}
+        return _vs.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "omni_security_scan":
+        # 触手全方位安全扫描：五类统一（病因/故障/漏洞/病毒/木马）
+        from .tools import omni_security_scan as _oss
+        p = payload or {}
+        return _oss.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "voice_policy":
+        # 嘴的策略：对话说 / 任务静默 / 故障必说 / 有趣必说（台湾腔女声）
+        from . import voice_policy as _vp
+        p = payload or {}
+        return _vp.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "voice_emotion":
+        # 情绪语音：七情六欲 → 韵律参数（喜升调/哀降调…），让说话有人味
+        from . import voice_emotion as _ve
+        p = payload or {}
+        return _ve.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "pentest_knowledge":
+        # 渗透工具选型知识：四张牌什么时候用哪个、怎么用、本机怎么替代
+        from . import pentest_knowledge as _pk
+        p = payload or {}
+        return _pk.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "claim_gate":
+        # 声称闸：汇报前对账（数字/sha/文件/生产台账/能跑，任一不符不许汇报）
+        from . import claim_gate as _cg2
+        p = payload or {}
+        return _cg2.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "sensory_neighborhood":
+        # 感知邻域：三层（自身能力位/外部插件/技能）全在感知范围内，可单点神经检查
+        from . import sensory_neighborhood as _sn
+        p = payload or {}
+        return _sn.run(p.get("op", "status"), **{k: v for k, v in p.items() if k != "op"})
+    if kind == "acceptance_gate":
+        # 验收闭环闸：四层全绿才 accepted=True（全量测试+闭环+六腿+对账）
+        from . import acceptance_gate as _ag
+        p = payload or {}
+        return _ag.run(p.get("op", "verify"), **{k: v for k, v in p.items() if k != "op"})
     if kind == "agency_tentacles":
         from .tools import agency_tentacles as _at
         p = payload or {}
@@ -2162,12 +2250,21 @@ def _run_benign(kind, payload, policy_decision=None):
             #    原来直接 `return MB.status()` ⇒ 没有工具时回 `{"servers": {}}`，
             #    **连 ok/计数/原因都没有** ⇒ 探针看见"ok=True 但空壳" ⇒ 按名字贴 FAKE。
             #    修法：**如实带读数** —— 没连工具不是坏了，但必须说出来（ok=False + count=0 + note）。
+            # 🔴 2026-11-26 真跑再修：status() 现在带**每个 server 的契约清单**（tools/list），
+            #    这里要把它透出来 —— 否则「连上了却看不到能调什么」，等于默认没打开。
             st = MB.status() or {}
             servers = st.get("servers") or {}
-            return {"ok": bool(servers), "servers": servers, "count": len(servers),
-                    "note": ("桥里没有可用工具 —— **这不是坏了**：MCP 工具要先用 "
-                             "`mcp_connect` 连上（本机现读无健康 MCP 工具）"
-                             if not servers else "已连接的工具清单")}
+            tool_total = sum(int((v or {}).get("tool_count") or 0)
+                             for v in servers.values() if isinstance(v, dict))
+            out = {"ok": bool(servers), "servers": servers,
+                   "count": len(servers), "tool_count": tool_total,
+                   "note": ("桥里没有可用工具 —— **这不是坏了**：MCP 工具要先用 "
+                            "`mcp_connect` 连上（本机现读无健康 MCP 工具）"
+                            if not servers else "已连接的工具清单")}
+            if servers:
+                out["tools"] = [t for v in servers.values() if isinstance(v, dict)
+                                for t in (v.get("tools") or [])]
+            return out
         return MB.list_tools(server)
     if kind == "mcp_call":
         from .tentacle import mcp_bridge as MB

@@ -175,6 +175,16 @@ def _face_bind(red: list) -> dict:
         caps = []
     names = {c["name"] for c in caps if isinstance(c, dict) and c.get("name")}
     domains = {c.get("domain") for c in caps if isinstance(c, dict) and c.get("domain")}
+    registry_n = len(names)  # 注册表原值：cap_tags.count 的对账基准（不受下面合并影响）
+
+    # 第三条合法层级（留痕 · 2026-11-26 根因修复）：登记在 `state/tentacle-links.json`
+    # `links` 里的触手名（如 `gateway_llm`——LLM 网关触手，绑的是资产不是能力位）。
+    # 它们是 tentacle_bind 扫描认过的**真触手**（scan() 报 ghost=[]），却不在 427 能力位
+    # 名册里——老口径把它们误判成「绑到不存在的能力位」，而 pro_director 判据恰恰要求
+    # 这四条绑定必须是绿的 ⇒ 判据间正面冲突。合法集合 = 能力位名 ∪ 域 ∪ links 登记名；
+    # 真不存在的名字（两处都查无）依旧红 —— 负控不削弱。
+    _links = _load(STATE / "tentacle-links.json", None) or {}
+    names |= {k for k in (_links.get("links") or {}) if isinstance(k, str) and k}
 
     # 绑定有两种层级，**不许混判**（踩过：把合法的域级标签当成"绑到不存在的能力位"）：
     #   ① 能力位级 —— 名字必须在 427 个能力位里；
@@ -203,15 +213,15 @@ def _face_bind(red: list) -> dict:
         tagged = set((tags.get("tags") or {}).keys())
     if tags is None:
         red.append("[双向绑定] state/cap_tags.json 不在盘或坏了 ⇒ 反向绑定无从判断")
-    elif names and (tags or {}).get("count") not in (None, len(names)):
-        red.append(f"[双向绑定] cap_tags.count={tags.get('count')} ≠ 注册表 {len(names)} ⇒ 台账已过期")
+    elif registry_n and (tags or {}).get("count") not in (None, registry_n):
+        red.append(f"[双向绑定] cap_tags.count={tags.get('count')} ≠ 注册表 {registry_n} ⇒ 台账已过期")
 
     out.update({
         "assets": len(bindings or {}),
         "断连_资产缺失": len(missing_asset),
         "断连_触手不在册": len(missing_tentacle),
         "域级绑定": domain_level,
-        "能力位无触手标签": sorted(names - tagged) if tagged else [],
+        "能力位无触手标签": sorted({c["name"] for c in caps if isinstance(c, dict) and c.get("name")} - tagged) if tagged else [],
         "样例": {"资产缺失": missing_asset[:5], "触手不在册": missing_tentacle[:5]},
         "口径": "两种绑定层级分开算：能力位级（名字须在 427 里）与域级 `domain:<域>`（域须在注册表域集合里）。"
                 "域级是设计上合法的粗粒度绑定，不算断连 —— 混判会造出假警报",

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Qianlu CLI"
+  short_description: "安装并使用官方 qianlu CLI 操作千鹿账号、管理素材库、AI 生图和生视频"
+  default_prompt: "Use $qianlu-ai to install Qianlu CLI, check login status, upload assets, generate images or videos with AI."

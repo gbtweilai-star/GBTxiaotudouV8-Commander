@@ -67,7 +67,7 @@ const MODE = QS.get("model") || "full";
 const GLB = QS.get("glb") || (MODE === "bust"
   ? "/gbt-master/fs/holo_pet/assets/digital-human/raw/rig/model-rigged-anim.glb"   /* 2026-10-18 修：原指向 portrait-bust-low-rigged.glb，**该文件不存在**（悬空引用）；
       改用正牌 model-rigged-anim.glb（65 骨 / 42 手指骨 / idle 8.00s / walk 1.10s） */
-  : "/gbt-master/fs/holo_pet/assets/digital-human/raw/rig/model-springs-hair.glb");
+  : "/gbt-master/fs/holo_pet/assets/digital-human/raw/rig/model-rigged-anim.glb");  /* 2026-11-27 修：原默认指向 model-springs-hair.glb——两仓均无此文件（悬空引用，判据 6 抓出），改用正牌（65 骨 / 40 手指骨 / idle+walk / 4K 贴图） */
 const SS = Math.min(3, Math.max(1, parseFloat(new URLSearchParams(location.search).get("ss") || "2")));
 
 // ── 渲染器：超采样 + PBR Neutral + PCFSoft 软阴影 ──

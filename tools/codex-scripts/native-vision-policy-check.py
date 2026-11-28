@@ -90,7 +90,10 @@ def check() -> list[dict]:
     ck("vision_loop:stale_400", "STALE_MS = 400" in loop)
 
     router = ROUTER.read_text(encoding="utf-8") if ROUTER.is_file() else ""
-    ck("router:screen_fallback_marked", "single_frame_fallback" in router)
+    # 2026-11-26：所有对话窗口的 screen 路由默认走原生 vision_loop.look；
+    # 不再把单帧 omni_plug 截图标成默认 fallback。真实 GUI 动作走 gbt_native_vision loop。
+    ck("router:screen_native_vision_default",
+       'run_task("vision_loop", {"op": "look"})' in router and '"via": "vision_loop"' in router)
 
     bp = BLUEPRINT.read_text(encoding="utf-8") if BLUEPRINT.is_file() else ""
     ck("blueprint:policy_entry", BLUEPRINT_MARK in bp)

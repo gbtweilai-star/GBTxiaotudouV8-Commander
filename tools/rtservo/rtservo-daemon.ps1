@@ -1,4 +1,4 @@
-﻿# rtservo-daemon.ps1 —— 常驻原生伺服服务（必须在 Medium 完整性下运行）
+# rtservo-daemon.ps1 —— 常驻原生伺服服务（必须在 Medium 完整性下运行）
 # 由 powershell.exe 拉起；内嵌 Servo.dll（字节加载，绕开网络标记与临时目录限制）
 param(
     [int]$Port = 7791,

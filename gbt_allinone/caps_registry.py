@@ -736,6 +736,10 @@ BENIGN_CAPS = {
         "handler": 'llm_status',
         "safe": True,
     },
+    "model_sync": {
+        'domain': 'llm',
+        'desc': '模型统一同步层：记下当前会话模型作唯一真源，GBT天真导演/剪辑/出图出片出音乐都跟随它，同时保留 agnes/deepseek/openai/kilo 外部云端接口可随时切回。op=status/announce/get/set/external/verify。会话开局自检须 announce 当前模型。',
+        'handler': 'model_sync', 'safe': True},
     "cloud_llm": {
         "domain": 'llm',
         "desc": '云端大模型通道（Agnes AI 等）：把当前任务数据发给外部模型服务再收回执。🔴 它不是只读位：虽然注册表标 safe，实际按 `external_llm` 收口（要票，且数据会离开本机）；`op=materialize` 这类写动作按写类 fail-closed。',
@@ -1054,6 +1058,11 @@ BENIGN_CAPS = {
         "domain": "creation",
         "desc": "**镜头导演**（主人令 2026-10-16：把 **Seedance 2.0 Skill OS** 蒸进来）：蒸自 **Emily2040/seedance-2.0**（**MIT** · v6.7.0）的思想—— 视频模型 = **一个从没见过你的剧组**（不能提问 · 按字面渲染 · 只做第一个动作 · 跳剪忘光位站位 · 不告诉它就不移镜）。**十大坑 → 十修法**：字面但不死板（**感觉的一个普通词 + 一个物理锚**）· **一镜一动作** · 道具写手 · **每镜锁定句**（光/人/站位）· 位置与地理每镜重述 · **镜头表先于散文** · 提交前合规预筛（分类器拒的是词不是意图）。不代付生成费。op=plan/shot_table/rules/punctuation/moderation/evidence/check/route（**全只读·零作用域·不出网**）。",
         "handler": "shot_director",
+        "safe": False,
+    },    "pro_director": {
+        "domain": "creation",
+        "desc": "**职业导演**（主人令 2026-11-26：把 AI 短剧导演热度榜第一 **Toonflow-app** 蒸进来）：蒸自 **HBAI-Ltd/Toonflow-app**（MIT · TypeScript · **22,906★** · 4,175 forks · 0 open issues · pushed 2026-11-20）的思想—— 完整导演链：**A0 剧情保真锁**（只导演不编剧：五类绝对禁止改动 · 事实来源优先级）· **A3 时长批次**（2.0 单段≤15s/单批≤6 段 · 2.5 单段≤30s/单批≤3 段）· **A4 资产与出镜时间轴**（9 态词表）· **A5 世界/画面双层站位**（每段自包含 5 块）· **A6 表演层**（情绪=行为副产品 · 微表情须源依据）· **A9.1 2.0 分镜模板 / A9.2 2.5 Objective 白名单**（9 字段硬门）· **A12 交付前穿帮审计**（12 项）。叠四方法库：故事开发 10 法 / 视觉设计 8 法 / 色彩光影 9 法 / 屏幕改编 11 法。与本地 shot_director（Emily2040/seedance-2.0 血统）**同源合并不重复建设**。op=plan/brief/timeline/assets/staging/performance/prompt20/prompt25/audit/methods/story/visual/color/adapt/check/route（**全只读·零作用域·不出网**）；安全面已扫无 eval/exec/网络调用；不代付生成费。",
+        "handler": "pro_director",
         "safe": False,
     },    "book_skill": {
         "domain": "recon",
@@ -2339,8 +2348,37 @@ BENIGN_CAPS = {
                   '未接如实分类（**数量与分布一律以 op=contract 现查为准**，desc 不预存 —— '
                   '契约面每抓一次快照就变）：传统算法面（可原生，按需再长）· '
                   '重生成/模型面 · 控图检测面 · 云端 API。'
-                 'op=status/nodes/graph/gate/contract/validate（读面免门）/ run（写面过 filesystem_write）/ 单节点名直跑'),
+                 'op=status/nodes/graph/gate/contract/validate（读面免门）/ run（写面过 filesystem_write）/ 单节点名直跑'
+                 '【2026-11-28 主线升级 · 主人令「我们使用的是云端模型反向调用云端算力来驱动 ComfyUI 天真」】：'
+                 '本地只做**契约与闸**，重活全在云端 —— 新增 `op=engines`（一套 workflow.json 契约、多执行体：'
+                 'native 原生纯 CPU 算子 / **cloud agnes 云端算力（主线）** / aki 秋叶 8189 / legacy 8188），'
+                 '新增节点 `t2i_cloud`（文生图·云端执行体，本地零显存）与 `direct`'
+                 '（**云端模型反向调用云端算力**：云端 LLM 当导演写英文提示词 → 云端图像算力出图 → 本地过闸落盘，'
+                 '回执把导演决策与出图结果分开报）。触发说法：**云端出图 / 云端算力出图 / 让云端模型导演再出图 / 反向调用算力 / 出张图**。'
+                 '实测（2026-11-28）：direct 一次 `agnes-3.0-flash 导演 1003ms → agnes-image-2.5-flash 出图 11207ms → 986KB PNG 过闸`。'
+                 '【固定形象采集区（主人令 2026-11-28「固定主角这些能力别忘了」）】：`op=anchors` 现读四位锚脸'
+                 '（女主·花千牛白衣 864×1152 / 黄衣 896×1200、男主·夜风 1024×1536、反派·云闲 1024×1536），'
+                 '`op=anchor role=女主|男主|反派` 或 `name=花千牛|夜风|云闲` 取单个；'
+                 '触发说法：**固定主角 / 锚脸 / 保脸 / 定妆 / 角色形象 / 别让脸漂 / 花千牛 / 夜风 / 云闲**。'
+                 '铁律：出图出片一律从锚脸取脸，**禁止随机脸漂移**；锚脸清单是本位真源，换 ComfyUI 壳不丢。'),
         "handler": 'comfy_native',
+        "safe": True,
+    },
+    "browser_native": {
+        "domain": 'creation',
+        "desc": ('**Nanobrowser 原生能力位** —— 浏览器代理长成我们自己的能力（主人令 2026-11-28'
+                 '「最好是把 ComfyUI 和 Nanobrowser 化为 GBT 天真的原生能力」）。'
+                 '常用说法：**开网页 / 抓页面 / 看这个页面 / 点这个按钮 / 填表单 / 浏览器操作 / 网页代理 / 接管浏览器 / 截图看页面**。'
+                 '与 comfy_native（GBT天真）同一思路：**契约照开源件、执行用自己的宿主** —— '
+                 '控制层直接复用 Nanobrowser（Apache-2.0）原版 browser-control（snapshot/find/click/type/navigate），'
+                 '但宿主已从 chrome.debugger 换成 **Node + puppeteer-core 直连 CDP** ⇒ **不依赖 Chrome 扩展**、可嵌进 APP。'
+                 '链路：万能插 → browser_native → 本机 Nanobrowser 网页控制台(127.0.0.1:8788) → 真实 Chrome(CDP 9223)。'
+                 '只读 op（免门）：status / doctor / tabs / snapshot / find / read / screenshot / rawshot；'
+                 '动作 op（改浏览器状态）：open / select / click / type / press / navigate / scroll / hover / drag / eval。'
+                 '**drag / eval 是控制层没有的能力**（ComfyUI 画布连线必需），由原生 puppeteer 补上，回执标 used_drag / used_eval。'
+                 '铁律：不编 —— 控制台不在线如实回 needs_dependency + how_to_start，不假装跑过；回执带真实 url/title/ref。'
+                 'op=doctor 一次看清控制台、Chrome、可用工具三样状态'),
+        "handler": 'browser_native',
         "safe": True,
     },
     "ring_context": {
@@ -3865,11 +3903,182 @@ BENIGN_CAPS = {
                  'op=schema（契约，读类）· plug（登记连接点：classify→生成 ops 接口描述符→落盘持久化）· '
                  'unplug · ports/list（列出已插连接点及接口签名）· describe · '
                  'autoconnect（扫可插面，认得出的都插上）· verify（判据自检）；'
-                 '**op=invoke 是调用出口：只转 run_task("omni_plug",op=universal)，门由 policy 现场判类，本层绝不绕门**。'
-                 '认得出但执行器未接的（ws/mcp/remote）如实标 not_wired，不冒充可用。'
+                 '**op=invoke 是连接点调用出口**（转 omni_plug/mcp_call 唯一门）；'
+                 '**op=dispatch 是旧 omni_plug payload 的兼容转发出口**（供 capability_router 统一走本主执行器，原 payload 与原门不变）；'
+                 'op=capability(kind,payload) 是内部能力统一派发出口（目标能力仍走自身 run_task 门、禁止自递归）；所有调用都不绕 policy 门。认得出但执行器未接的（ws/remote）如实标 not_wired，不冒充可用。'
                  '常用说法：GBT万能插 / 万能插 / 没有固定插座 / 自动识别接口 / 生成接口插入 / 插上就能调用 / 融入触手。'),
         "handler": 'gbt_universal_plug',
         "safe": True,   # 读类/登记/生成接口是零副作用；invoke 的真执行在下游 omni_plug 门里判
+    },
+    "media_fidelity": {
+        "domain": 'llm',
+        "desc": ('媒体保真链（2026-11-26 主人令「每根触手采的原版图/视频喂大模型，'
+                 '中间解析转化要完美，让大模型能据原版重新生成给用户看」）：'
+                 'op=capture 采到的原版字节原封不动落盘+sha256/MIME/尺寸；'
+                 'op=payload 喂模型前按魔数原字节直传（不重编码、不丢 alpha），'
+                 '只在超上限时等比降采样且如实标 degraded；'
+                 'op=regenerate 把模型回的 b64_json/image_url 原版落盘 + data URL 回前端显示；'
+                 'op=verify 五条判据自检。门不绕：只做数据变换，模型调用走各自唯一门。'),
+        "handler": 'media_fidelity',
+        "safe": True,   # 只落 state/media_fidelity/ 自己的产物，零出网、零外部副作用
+    },
+    "tentacle_doctrine": {
+        "domain": 'llm',
+        "desc": ('触手军作战条令（2026-11-26 主人令「亿万根触手每根都要配 LLM 才能协作，'
+                 '视觉默认人类角度读整屏喂大模型，鼠标键盘按人类操作方式执行，'
+                 '只有固定看那里才聚焦定点」）：D1 共享脑池+每根触手脑接口（默认本地快脑，'
+                 '判不出升云 LLM）；D2 视觉默认整屏；D3 只用前台真实键鼠，禁后台点击/UIA 直写，'
+                 'legacy 需显式 opt-in 且标注；D4 定点聚焦是例外（focus={x,y,w,h}）。'
+                 'op=check_input/check_vision/brain_decision/verify。纯口径判据，不改执行门。'),
+        "handler": 'tentacle_doctrine',
+        "safe": True,   # 纯函数只读判据，不写盘不出网
+    },
+    "radial_dispatch": {
+        "domain": 'llm',
+        "desc": ('放射式分派（2026-11-26 主人令「以思维导图类似把触手从万能插向外伸，'
+                 '就像手臂一样」）：中心=万能插 run_task，域臂外环，能力节点沿臂向外，'
+                 '触手末梢从中心逐节伸出。op=topology 读现成放射拓扑（console_hub.graph，'
+                 '不重造域清单）；op=reach(kind) 给出中心→域臂→能力节三关节路径；'
+                 'op=dispatch(kind,payload) 沿臂伸到能力节后末梢经 api.run_task 唯一门执行，'
+                 '本层不绕门、伸不到如实停某节。gbt_universal_plug op=capability 默认走这条放射路。'),
+        "handler": 'radial_dispatch',
+        "safe": True,   # topology/reach/verify 只读；dispatch 末端走目标门，本层不绕
+    },
+    "local_sovereignty": {
+        "domain": 'llm',
+        "desc": ('本地主权接入决策（2026-11-26 主人令「除了云端够不到的，本地所有东西都听我们的；'
+                 '插不上就改，改不了就砍掉按我们能操控的形状重接，东西还是那个东西但必须听我们的；'
+                 '云端用万能插反向调用算力，付费出算力合理合规」）：'
+                 'op=decide(target,scope=local|cloud,native_interface,adaptable) — 本地四档 '
+                 'plug/adapt/rebuild/reject，云端 reverse_cloud（终点 omni_plug ai_control/cloud_llm）；'
+                 'op=verify 八条判据。只出决策与留痕，不改造工具、不出网、不绕门（真执行仍走目标唯一门）。'),
+        "handler": 'local_sovereignty',
+        "safe": True,   # 纯决策函数，不写盘不出网
+    },
+    "consolidation_guard": {
+        "domain": 'mind',
+        "desc": ('固化与进化守卫（2026-11-26 主人令「以后不管是什么，只要跑通先固化，'
+                 '发现可进化就优化加强，避免丢失重要东西」）：'
+                 'op=consolidate 跑通即固化（带外部验证证据落账，state/consolidation/ledger.jsonl 只增不减）；'
+                 'op=snapshot 取进化前基线；op=evolve 记进化并要求通过防丢失对账；'
+                 'op=check_loss 对账能力位/固化条目/判据文件进化前后都不减，倒退就拦并回退；'
+                 'op=verify 八条判据。经验本体在 experience_forge（不重造），本件是固化→进化→防丢失的守卫层。'),
+        "handler": 'consolidation_guard',
+        "safe": True,   # 只读写自己的 state/consolidation/ 台账 + 只读 registry/文件，不出网不绕门
+    },
+    "anticap_captcha": {
+        "domain": 'vision',
+        "desc": ('AntiCAP 验证码专用视觉（81NewArk/AntiCAP, pip 3.3.5 MIT, 招三纯逻辑直取零 torch）：'
+                 '复用其 7 个模型(数学题/文字OCR/图标/文字检测/旋转/相似度/滑块, 在 _upstream/anticap), '
+                 'onnxruntime 推理；op=status/math/ocr/similarity/rotation/slider/click_icon_order/'
+                 'click_text_order/detect_icon/detect_text/verify。检测类走我们自己的 vision_detect(onnx)。'
+                 '实测: math 3+5→8, similarity 同图=1.0。'),
+        "handler": 'anticap_captcha',
+        "safe": True,   # 看图读内容的读类，模型本地不出网，不落明文凭据
+    },
+    "verification_seal": {
+        "domain": 'system',
+        "desc": ('验收钢印（2026-11-27 主人令「每次验收必须盖 GBT 钢印，每条验收必须能追踪到根源」）：'
+                 'op=seal/verify_seal/trace/status。每条验收封成钢印凭证（soul.STAMP 单一真源）'
+                 '+ 证据（cmd/exit_code/产物，无证据 fail-closed 拒盖）+ 溯源（判据:行/真源路径）'
+                 '+ sha256，落 state/verification/seals.jsonl 只增台账。verify_seal 重算 sha：'
+                 '钢印不符/内容被改当场红。实现 gbt_allinone/verification_seal.py。'),
+        "handler": 'verification_seal',
+        "safe": True,   # 只读写自己的 state/verification/ 台账，不出网不改被验对象
+    },
+    "omni_security_scan": {
+        "domain": 'security',
+        "desc": ('触手全方位安全扫描（2026-11-27 主人令「扫描默认使用触手穿透式交叉扫描，'
+                 '补齐全方位能力必须做到所有问题无所遁形」）：统一五类覆盖——'
+                 '病因(root_cause) / 故障(selfscan,health,truth_scan) / 漏洞(sec_scan OWASP+CWE,code_audit) / '
+                 '病毒(Windows Defender 官方只读接口 Get-MpComputerStatus/MpThreatDetection) / '
+                 '木马(启发式进程落点+网络连接+启动项)。op=status/scan/virus/trojan/verify，'
+                 'scan 不给 category 就五类全维。只读检测+如实报告，取不到标 unknown/needs_dependency '
+                 '不假装干净；破坏性处置另行授权。实现 gbt_allinone/tools/omni_security_scan.py。'),
+        "handler": 'omni_security_scan',
+        "safe": True,   # 只读 Defender/进程/网络 + 经唯一门复用现成能力位，无破坏性处置
+    },
+    "voice_policy": {
+        "domain": 'voice',
+        "desc": ('嘴的策略（2026-11-27 主人令「对话的时候要使用语音回复，执行任务的时候可以不需要，'
+                 '但是发现故障和有趣等这些都要使用语音说出来」）：四场景判定——'
+                 'dialogue 对话→**说** / task 执行任务→**静默**（要听可 force）/ '
+                 'fault 故障红灯→**必说** / fun 有趣跑通发现→**必说**；'
+                 'op=status/should_speak/narrate/verify。嘴本体复用 vision_loop._say→voice_cap.tts'
+                 '（默认台湾腔女声 zh-TW-HsiaoChenNeural），一律 best-effort 不阻断主流程。'
+                 '实现 gbt_allinone/voice_policy.py。'),
+        "handler": 'voice_policy',
+        "safe": True,   # 只按场景调 TTS 出声/静默，不改状态不出网（TTS 走 edge-tts 在线神经语音）
+    },
+    "voice_emotion": {
+        "domain": 'voice',
+        "desc": ('情绪语音（2026-11-27 主人令「喜怒哀乐，七情六欲都要加入进去，'
+                 '要不然说话没有人类的感觉」）：把情绪映射成 edge-tts 三个韵律参数'
+                 '（rate 语速 / pitch 音高 / volume 音量）——七情 happy/angry/sad/fear/love/'
+                 'disgust/desire + 现代四档 surprised/excited/serious/playful + neutral；'
+                 'op=status/detect/prosody/speak/verify。显式 emotion 优先，没给则按文字线索'
+                 '自动猜（!?…/太好了/气死/唉/咦…），只建议不覆盖。实测：喜 pitch+18Hz、'
+                 '哀 pitch-18Hz、自动猜全对。实现 gbt_allinone/voice_emotion.py。'),
+        "handler": 'voice_emotion',
+        "safe": True,   # 只合成带韵律的语音，不改状态
+    },
+    "pentest_knowledge": {
+        "domain": 'security',
+        "desc": ('渗透工具选型知识（2026-11-27 主人令「论热度与增长：Strix 领跑；Metasploit 是绕不开的大山；'
+                 'PayloadsAllTheThings 星标最高；Nuclei 是漏洞扫描事实标准——把这些知识能力吸收进大脑执行层，'
+                 '要让她懂得怎么使用、什么时候使用」）：四张牌一个入口，op=status/choose/playbook/coverage/verify。'
+                 '四类定位：Strix(75,209★,AI自主渗透代理团队/CI-CD) · Metasploit(~39k★,89%从业者,3000+ exploit 一条龙) · '
+                 'PayloadsAllTheThings(8.2万★,纯知识库非工具) · Nuclei(3.2万★,模板生态事实标准)。'
+                 '**本机实测四类一个都没装** ⇒ 本件是知识层不是执行层：'
+                 'choose 按目标选（自动流程→strix/CVE利用→metasploit/查payload→知识库/批量扫→nuclei/'
+                 '本机不装→our_path），playbook 给每个怎么用+装法+本机替代，coverage 如实分层。'
+                 '替代映射：Strix→llm_redteam+pentest_flow；Metasploit→pentest(仅授权目标)+sec_chain；'
+                 'Payloads→知识参考不落盘载荷；Nuclei→sec_scan(OWASP+CWE)+code_audit。'
+                 '实现 gbt_allinone/pentest_knowledge.py。'),
+        "handler": 'pentest_knowledge',
+        "safe": True,   # 纯知识层：只读描述与选型，不执行任何渗透动作
+    },
+    "claim_gate": {
+        "domain": 'system',
+        "desc": ('声称闸·汇报前对账（2026-11-28 主人令「以后不允许出现这种低级错误，'
+                 '必须严格把关不能出现任何遗漏，这是我们的铁律」）：把「汇报前必须对账」做成机器要求——'
+                 'op=status/precheck/ledger_count/test_count/sha_exists/file_exists/live/verify。'
+                 'precheck 收一组声称逐条核：count(判据条数/能力位数，真跑现读不记) · '
+                 'sha(台账里真有这条吗) · file(产物真在盘吗) · live(声称能跑的位唯一门真调得通吗) · '
+                 'ledger_prod(固化是否落**生产**台账，GBT_STORE_DIR 被设=隔离区不算数)。'
+                 '任一不符 ⇒ ok=False + 逐条 lift（差在哪、实测多少），**不许带错数字汇报**。'
+                 '血账：① 我说「判据 13 条」实跑 11 条；② 我说「固化 sha=xxx」真账 0 条（落在隔离区）。'
+                 '注意：test_count 必须在隔离区子进程跑（tests/__init__ 守卫拒绝在生产 store 跑测试），'
+                 'ledger_count 必须读生产 store，两件事不能混。实现 gbt_allinone/claim_gate.py。'),
+        "handler": 'claim_gate',
+        "safe": True,   # 只读对账：跑测试在隔离区、读台账只读生产，不改任何东西
+    },
+    "sensory_neighborhood": {
+        "domain": 'system',
+        "desc": ('感知邻域·神经邻域（2026-11-28 主人令「用触手能力覆盖所有能力，不管外部插件还是'
+                 '自身原生能力全部覆盖，做到自检神经邻域、感知邻域」）：三层邻域各取**真源**——'
+                 'self 自身能力位(注册表 BENIGN_CAPS) · plugin 外部插件(cordis.patch.yml 的 - id: 登记行) · '
+                 'skill 技能(state/skill_atlas.json)。op=status/scan/nerve/drift/snapshot/verify。'
+                 'nerve(unit) 单点查这个单元在哪层、在不在；scan 全邻域总账 + 死层清单；'
+                 'drift 与快照比新增/**消失**（消失更要查）。'
+                 '三层实测：442 + 32 + 624 = **1098 个单元全部在感知范围内**。'
+                 '任一层取不到标 ok=False+why，**不把空集当"没有"**。实现 gbt_allinone/sensory_neighborhood.py。'),
+        "handler": 'sensory_neighborhood',
+        "safe": True,   # 只读感知：各层只读真源文件/注册表，仅 snapshot 显式写自己的基线
+    },
+    "acceptance_gate": {
+        "domain": 'system',
+        "desc": ('验收闭环闸（2026-11-28 主人令「以后验收必须连带跑通闭环以及各项能力测试全部通过，'
+                 '才算真正验收」）：把验收标准抬死——**accepted=True 只在四层全绿时给出**：'
+                 '① tests 全量能力测试（unittest discover gbt_allinone/tests 的 240 个文件，一个不挑）'
+                 '② loop 闭环真跑（关键位逐个真调 status/verify，看本体 ok 不看信封）'
+                 '③ legs 触手六腿断连 0 ④ gate 声称对账闸绿 + 生产台账非空。'
+                 'op=full/quick/tests/loop/legs/gate/verify。'
+                 '**skip_tests=True 必然 accepted=False**（跳全量测试不算验收）；'
+                 'quick 只证关键位没坏，**永远不叫验收通过**。'
+                 '实现 gbt_allinone/acceptance_gate.py。'),
+        "handler": 'acceptance_gate',
+        "safe": True,   # 只读：跑测试在隔离子进程、闭环只读调用、不改任何东西
     },
 }
 

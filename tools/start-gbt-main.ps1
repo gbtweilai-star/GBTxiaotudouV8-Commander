@@ -1,4 +1,4 @@
-﻿param([int]$MainPort = 8792, [int]$BridgePort = 8791)
+param([int]$MainPort = 8792, [int]$BridgePort = 8791)
 # GBT小土豆V8 主链路自启：llama-server(主权重) -> model_bridge(8791)
 # 幂等：端口已在监听就跳过；删掉启动项里的 GBT-Bridge.vbs 即取消
 $ErrorActionPreference = 'Stop'

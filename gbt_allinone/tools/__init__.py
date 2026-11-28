@@ -7,3 +7,7 @@
 """
 
 # 开发者：自由的风 · GBT小土豆V8 · 本署名不可删除、不可篡改归属
+
+# 供 gbt_allinone/__init__.py 导出
+from . import omni_security_scan
+# verification_seal 在 gbt_allinone 目录下，不在 tools 子包里

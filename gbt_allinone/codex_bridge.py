@@ -659,6 +659,7 @@ GBT_TOOL_PREFLIGHT = "gbt_preflight"
 GBT_TOOL_NEXUS = "gbt_nexus"
 GBT_TOOL_UNIVERSAL_PLUG = "gbt_universal_plug"
 GBT_TOOL_TENTACLE = "gbt_tentacle"
+GBT_TOOL_NATIVE_VISION = "gbt_native_vision"
 GBT_TOOL_NATIVE_BROWSER = "gbt_native_browser"
 GBT_TOOL_MIND = "gbt_mind"
 GBT_TOOL_LIFE = "gbt_life"
@@ -697,7 +698,9 @@ def dynamic_tool_specs() -> list[dict]:
             "type": "function",
             "name": GBT_TOOL_CAPABILITY,
             "description": (
-                "调用 GBT-V8 框架的统一能力入口（真实执行并落审计）。"
+                "兼容能力工具；默认主执行器是 GBT万能插。精确调用内部能力请优先用 "
+                "gbt_universal_plug op=capability（kind/payload），本工具同样会转到 "
+                "GBT万能插再到 run_task 唯一门，真实执行并落审计。"
                 + _gate_ratio() +
                 "。被拒时返回 status=denied + missing 列出的作用域 + 一条授权命令 —— 照它做即可。\n\n"
                 "**选 kind 的映射（按这个来，别猜）**：\n"
@@ -822,35 +825,40 @@ def dynamic_tool_specs() -> list[dict]:
             "type": "function",
             "name": GBT_TOOL_UNIVERSAL_PLUG,
             "description": (
-                "GBT 万能插：本框架原生并行编排引擎。用于定义带依赖关系的 DAG、"
-                "并行执行、断点续跑、结果缓存与多能力同时调度。op=run 时若同时"
-                "传入 name 与 nodes，会先幂等定义再执行。需要多个能力并行协作时"
-                "优先使用本工具，不绕开框架另起临时编排。"
+                "GBT万能插（主执行器，原有工作流能力完整保留）有三个互补操作面："
+                "①连接点接口：给路径/URL/命令/端点自动识别并生成接口，op=plug/ports/invoke/autoconnect；"
+                "invoke 真执行仍由底层 omni_plug/mcp_call 唯一门判权限。"
+                "②内部能力统一派发：op=capability 传 kind/payload，目标能力仍走自己的 run_task 门。"
+                "③原有 DAG 编排：op=define/run/status/resume/cache_clear/parallel/pulse，支持依赖、"
+                "并行执行、断点续跑、结果缓存与多能力同时调度；op=run 同时传 name 和 nodes 会先幂等定义再执行。"
+                "所有能力协同都优先用本工具，不绕开框架另起临时编排。"
             ),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "op": {
                         "type": "string",
-                        "enum": ["define", "run", "status", "resume",
-                                 "cache_clear", "parallel"],
+                        "enum": ["schema", "plug", "unplug", "ports", "list", "describe",
+                                 "invoke", "dispatch", "capability", "autoconnect", "verify",
+                                 "define", "run", "status", "resume", "cache_clear", "parallel", "pulse"],
+                        "description": "连接点/能力/原 DAG 操作；status 是 DAG 状态，端口清单用 ports",
                     },
-                    "name": {"type": "string", "description": "工作流名"},
+                    "target": {"type": "string", "description": "连接点（路径/URL/命令/端点），op=plug 时必需"},
+                    "kind": {"type": "string", "description": "op=capability 时调用的内部能力位名"},
+                    "payload": {"type": "object", "description": "dispatch 的原 omni_plug payload，或 capability 的目标能力参数", "additionalProperties": True},
+                    "verb": {"type": "string", "description": "连接点动词，如 get/read/stat/exec/call"},
+                    "args": {"type": "object", "description": "连接点调用参数", "additionalProperties": True},
+                    "targets": {"type": "array", "description": "op=autoconnect 可选连接点列表；省略则自动扫描", "items": {"type": "string"}},
+                    "deep": {"type": "boolean"},
+                    "replace": {"type": "boolean"},
+                    "name": {"type": "string", "description": "工作流名或连接点名（按 op 定义）"},
                     "nodes": {
                         "type": "array",
                         "description": "DAG 节点：id/kind/params/depends_on/timeout/retry/fallback/routes/cache",
                         "items": {"type": "object", "additionalProperties": True},
                     },
-                    "params": {
-                        "type": "object",
-                        "description": "工作流运行参数",
-                        "additionalProperties": True,
-                    },
-                    "parallel": {
-                        "type": "array",
-                        "description": "op=parallel 时的能力清单：[{kind,payload}]",
-                        "items": {"type": "object", "additionalProperties": True},
-                    },
+                    "params": {"type": "object", "description": "工作流运行参数", "additionalProperties": True},
+                    "parallel": {"type": "array", "description": "op=parallel 时的能力清单：[{kind,payload}]", "items": {"type": "object", "additionalProperties": True}},
                     "fail_fast": {"type": "boolean"},
                     "max_node_retries": {"type": "integer", "minimum": 0},
                     "run_id": {"type": "string"},
@@ -864,11 +872,11 @@ def dynamic_tool_specs() -> list[dict]:
             "type": "function",
             "name": GBT_TOOL_TENTACLE,
             "description": (
-                "GBT 万能触手：调用本机原生眼/耳/嘴/手能力，覆盖视觉、读屏、"
-                "窗口、鼠标、键盘、剪贴板、弹窗处理、进程和链式自动化。"
-                "action=status 查看就绪度，action=manifest 读取完整能力总纲；"
-                "其它 action 直接执行对应触手能力。有副作用的动作遵守先看再动、"
-                "动后验证，不可用能力会返回真实错误。"
+                "GBT 万能触手：本机原生眼/耳/嘴/手的底层方法，覆盖读屏、窗口、鼠标、键盘、"
+                "剪贴板、弹窗处理、进程和链式自动化。action=status 查看就绪度，action=manifest 读能力总纲。"
+                "默认工作流：凡看屏+GUI 操作，优先用 gbt_native_vision op=loop 同步 look→think→act→verify，"
+                "真动作带 expect；本工具只作低层/非视觉触手调用，不替代原生视觉闭环，也绝不绕唯一门。"
+                "不可用能力会返回真实错误。"
             ),
             "inputSchema": {
                 "type": "object",
@@ -885,6 +893,40 @@ def dynamic_tool_specs() -> list[dict]:
                     },
                 },
                 "required": ["action"],
+                "additionalProperties": False,
+            },
+        },
+        {
+            "type": "function",
+            "name": GBT_TOOL_NATIVE_VISION,
+            "description": (
+                "GBT 原生视觉（所有对话窗口的默认视觉工具）：看屏幕用 op=look；脑眼手同步闭环用 op=loop"
+                "（look→think→act→复看 verify，只在用户明确要求且给 expect 时 dry=false）。"
+                "🔴 看**图片文件**用 op=understand_image + path；看**视频文件**用 op=understand_video + path"
+                "（均匀抽帧逐帧理解）。这两条是万能插原生视觉看图片/视频的正门——"
+                "用户给图片/视频路径或图片问题时优先用，不要只报'我看不到'。"
+                "云视觉后端已配置（agnes-2.5-flash），认得出图里文字/物体/场景；"
+                "缺依赖时如实报，不伪造。帧过期、脑 BLOCKED、缺预期时都停，不盲动。"
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "op": {"type": "string", "enum": ["status", "look", "loop", "think", "act", "verify", "hear", "speak",
+                                                      "understand_image", "understand_video"]},
+                    "path": {"type": "string", "description": "图片/视频文件路径（op=understand_image/video 必填）"},
+                    "prompt": {"type": "string", "description": "看图片/视频时问什么（可选，默认全面描述）"},
+                    "max_frames": {"type": "integer", "minimum": 1, "maximum": 20,
+                                   "description": "视频最多抽几帧（默认 6）"},
+                    "use_cache": {"type": "boolean", "description": "是否用识别缓存（默认 true）"},
+                    "goal": {"type": "string", "description": "要观察或完成的视觉目标"},
+                    "expect": {"type": "string", "description": "op=loop 真动作必填：预期画面变化"},
+                    "dry": {"type": "boolean", "description": "默认 true；有明确 expect 才设 false"},
+                    "obs": {"type": "object", "additionalProperties": True},
+                    "decision": {"type": "object", "additionalProperties": True},
+                    "seconds": {"type": "integer", "minimum": 1, "maximum": 30},
+                    "text": {"type": "string"},
+                },
+                "required": ["op"],
                 "additionalProperties": False,
             },
         },
@@ -1112,6 +1154,9 @@ def execute_gbt_tool(name: str, args: dict) -> dict:
             return {"status": "error", "message": "缺少 kind"}
         payload = args.get("payload")
         payload = dict(payload) if isinstance(payload, dict) else {}
+        # 兼容工具名保留；实际也先进 GBT万能插 op=capability，再到目标 run_task 门。
+        return api.run_task(GBT_TOOL_UNIVERSAL_PLUG, {
+            "op": "capability", "kind": kind, "payload": payload})
     elif name == GBT_TOOL_MIRROR:
         op = str(args.get("op") or "").strip().lower()
         kind = _MIRROR_OP_TO_KIND.get(op)
@@ -1184,9 +1229,20 @@ def execute_gbt_tool(name: str, args: dict) -> dict:
         return {"status": "error", "message": f"未知 nexus 模式: {mode}"}
     elif name == GBT_TOOL_UNIVERSAL_PLUG:
         op = str(args.get("op") or "").strip().lower()
+        # 🔴 2026-11-26：连接点接口 + 内部能力派发并入同一 GBT万能插工具；
+        #   原有 DAG ops（define/run/status/resume/cache_clear/parallel/pulse）原样保留。
+        _interface_ops = {"schema", "plug", "unplug", "ports", "list", "describe",
+                          "invoke", "dispatch", "capability", "autoconnect", "verify"}
+        if op in _interface_ops:
+            payload = {"op": op}
+            for k in ("target", "kind", "name", "replace", "targets", "deep",
+                      "verb", "args", "payload"):
+                if k in args:
+                    payload[k] = args[k]
+            return api.run_task("gbt_universal_plug", payload)
         if op not in ("define", "run", "status", "resume", "cache_clear",
                       "parallel", "pulse"):
-            return {"status": "error", "message": f"未知万能插操作: {op}"}
+            return {"status": "error", "message": f"未知 GBT万能插操作: {op}"}
         if op == "define":
             kind = "wf_define"
             payload = {
@@ -1252,6 +1308,31 @@ def execute_gbt_tool(name: str, args: dict) -> dict:
                         "message": "parallel 模式需要非空 parallel 列表"}
             kind = "brain_execute"
             payload = {"parallel": parallel}
+    elif name == GBT_TOOL_NATIVE_VISION:
+        op = str(args.get("op") or "look").strip().lower()
+        if op not in ("status", "look", "loop", "think", "act", "verify", "hear", "speak",
+                      "understand_image", "understand_video"):
+            return {"status": "error", "message": f"未知原生视觉操作: {op}"}
+        payload = {k: v for k, v in args.items() if k != "op"}
+        payload["op"] = op
+        # 看图片/视频文件：路径必填，缺了如实退回，不拿着空 path 假装看过。
+        if op in ("understand_image", "understand_video") \
+                and not str(payload.get("path") or "").strip():
+            return {"status": "needs_input", "kind": GBT_TOOL_NATIVE_VISION,
+                    "missing": ["path"],
+                    "message": "op=%s 需要 path（图片/视频文件路径）；未执行任何动作" % op}
+        if op == "loop":
+            expect = str(args.get("expect") or "").strip()
+            # 视觉操作同拍：观察-only 可 dry；真动手必须明确预期画面变化。
+            dry = bool(args.get("dry", not bool(expect)))
+            payload["dry"] = dry
+            if not dry and not expect:
+                return {"status": "needs_input", "kind": GBT_TOOL_NATIVE_VISION,
+                        "missing": ["expect"],
+                        "message": "vision_loop 真动作需要 expect（预期画面变化）；未执行任何动作"}
+            if expect:
+                payload["expect"] = expect
+        return api.run_task("vision_loop", payload)
     elif name == GBT_TOOL_TENTACLE:
         action = str(args.get("action") or "").strip()
         if not action:
@@ -1430,25 +1511,10 @@ def default_developer_instructions(persona: str = "") -> str:
         "执行前先看再动：动手前先确认目标当前状态与是否有在途动作，"
         "已满足就复用，已在执行就不重复，确认未满足才执行。"
     )
-    # 🔴 2026-11-26 主人令（所有对话窗口默认 · 与 AGENTS.md §2.5 逐字同源）：
-    #   GBT万能插为主执行器 · 脑眼手默认同开同步执行 · 排障用触手监控全关联链路 · 修复部署走镜像隔离带。
-    parts.append(
-        "四条操作纪律（默认自动执行，不需主人提醒，所有对话窗口一致）："
-        "①主执行器=GBT万能插：碰文件/进程/HTTP/端口/页面/GUI/新连接点默认走 "
-        "gbt_universal_plug，其 invoke 转 omni_plug 唯一门（门照旧不绕），不自己写 "
-        "subprocess/urllib/裸 open；"
-        "②脑·眼·手默认同开、同步执行：看+判+动手的操作一次同拍跑 "
-        "vision_loop.loop(goal,dry=False,expect=...)（①眼look ②脑think ③手act ④验verify），"
-        "眼没看到/脑BLOCKED 就停，绝不截图转文字盲动、绝不把单帧说成实时；"
-        "③排查故障必须用触手监控故障区块关联的所有链路：改前 impact_check op=impact "
-        "{targets,depth} 查 1 跳必验+强依赖，动后 op=recent 看波及，再 cross_scan/"
-        "truth_scan/shadow_check 补跨维与影子，看得全才动手，避免修一处坏一处；"
-        "④修复与部署走镜像多维空间：mirror_plan→mirror_rehearse 排练全绿，才 "
-        "mirror_release（内部 deployment_rehearsal.release→mirror_space.ascend 唯一生产写入）；"
-        "复杂改动先用 room_space 隔离房间，qiankun 走完整链；绝不绕过 rehearsal 直写生产。"
-        "固定顺序：②开脑眼手→③扫全链路→①万能插执行→③动后复看→④镜像验证→(全绿才)晋升；"
-        "纪律只加默认打开，不加免检通道——作用域门与生产隔离照旧。"
-    )
+    # 🔴 2026-11-26 主人令：跨对话窗口的硬纪律从**单一真源**注入，避免 Codex 面板与
+    #   本地控制台各写一份、时间久了规则漂移（AGENTS.md §2.5 是人类可读入口）。
+    from .dialog_defaults import GBT_DIALOG_DEFAULTS
+    parts.append(GBT_DIALOG_DEFAULTS)
     parts.append(
         "做人逻辑：先感知主人当前状态与任务情境，再决定怎么说、什么时候说；"
         "坏消息、失败和授权边界必须如实、及时到达，不能为了显得体贴而隐藏或稀释。"

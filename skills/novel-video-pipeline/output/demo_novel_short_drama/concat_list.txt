@@ -1,0 +1,7 @@
+file 'C:/Users/ADMIN/Documents/deepseek-harness/default-workspace/skills/novel-video-pipeline/output/demo_novel_short_drama/clips/clip_01.mp4'
+file 'C:/Users/ADMIN/Documents/deepseek-harness/default-workspace/skills/novel-video-pipeline/output/demo_novel_short_drama/clips/clip_02.mp4'
+file 'C:/Users/ADMIN/Documents/deepseek-harness/default-workspace/skills/novel-video-pipeline/output/demo_novel_short_drama/clips/clip_03.mp4'
+file 'C:/Users/ADMIN/Documents/deepseek-harness/default-workspace/skills/novel-video-pipeline/output/demo_novel_short_drama/clips/clip_04.mp4'
+file 'C:/Users/ADMIN/Documents/deepseek-harness/default-workspace/skills/novel-video-pipeline/output/demo_novel_short_drama/clips/clip_05.mp4'
+file 'C:/Users/ADMIN/Documents/deepseek-harness/default-workspace/skills/novel-video-pipeline/output/demo_novel_short_drama/clips/clip_06.mp4'
+file 'C:/Users/ADMIN/Documents/deepseek-harness/default-workspace/skills/novel-video-pipeline/output/demo_novel_short_drama/clips/clip_07.mp4'

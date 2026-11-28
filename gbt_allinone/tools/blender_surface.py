@@ -47,7 +47,8 @@ _OPS_LEDGER = _ROOT / "state" / "blender_ops.jsonl"
 _CFG = None          # **各自配置**控制面（懒加载，见 _configs()）
 _MAX_OUT = 6000
 _MAX_TIMEOUT = 600
-_FALLBACKS = [Path(r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe")]
+_FALLBACKS = [Path(r"C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"),
+              Path(r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe")]
 
 # 判据阈值（比实测值留余量：76/2409/49 → 60/2000/40）
 MIN_NS, MIN_OPS, MIN_DATA = 60, 2000, 40
