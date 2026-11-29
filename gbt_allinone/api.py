@@ -992,6 +992,33 @@ def _run_benign(kind, payload, policy_decision=None):
         if op == "server_status":
             return _cg.server_status()
         return _cg.status(p.get("session_id"))
+    if kind == "collab_flow":
+        # 协作群工作流（BMAD 三机制吸收）：只委派给参考实现，不在此重写业务逻辑。
+        # 三权分离 Router/Decider/Recorder；拍板权只归 GBT小土豆V8（入口无权指定别人）。
+        from . import collab_flow as _cf
+        p = payload or {}
+        op = p.get("op", "status")
+        import os as _os
+        _store = p.get("store_dir") or _os.path.join(
+            _os.path.dirname(_os.path.dirname(__file__)), "state", "collab_flow")
+        wf = _cf.Workflow(_store)
+        if op == "classify":
+            return {"ok": True, "op": op, "level": wf.router.classify(p["task"])}
+        if op == "dispatch":
+            return {"ok": True, "op": op, "result": wf.router.dispatch(p["task"])}
+        if op == "run":
+            result = wf.run(p["task"], decider=p.get("decider", _cf.COMMANDER),
+                            departments=p.get("departments"),
+                            complete_layers=p.get("complete_layers", True))
+            return {"ok": bool(result.get("ok")), "op": op, "result": result}
+        if op == "accepted":
+            return {"ok": True, "op": op, "result": _cf.accepted(wf.ledger, p["task_id"])}
+        if op == "separation":
+            return {"ok": True, "op": op,
+                    "result": _cf.assert_separation(wf.router, wf.decider, wf.recorder)}
+        return {"ok": True, "op": "status",
+                "note": "collab_flow ops: classify/dispatch/run/accepted/separation",
+                "commander": _cf.COMMANDER}
     if kind == "freebuff_term":
         from .tools import freebuff_term as _fbt
         p = payload or {}

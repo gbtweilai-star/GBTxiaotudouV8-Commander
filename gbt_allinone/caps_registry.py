@@ -2296,6 +2296,15 @@ BENIGN_CAPS = {
         "handler": 'collab_gateway',
         "safe": False,
     },
+    "collab_flow": {
+        "domain": 'collab',
+        "desc": ('协作群工作流（BMAD 三机制吸收）：统一入口只路由不拍板 · 任务分级 Fast Lane/Full Depth'
+                 '（只减会不减门不减拍板）· 工单=授权边界（scope 外回请示）。三权分离 Router/Decider/Recorder；'
+                 '最终拍板权只归 GBT小土豆V8。op=classify/dispatch/run/accepted/separation。'
+                 'append-only 台账 state/collab_flow/；纯标准库。参考实现 gbt_allinone/collab_flow.py。'),
+        "handler": 'collab_flow',
+        "safe": False,
+    },
     "lobehub": {
         "domain": 'creation',
         "desc": ('LobeHub 桌面端（Electron 2.2.18）全控 —— 主人令 2026-09-27「把 LobeHub.lnk 做成'

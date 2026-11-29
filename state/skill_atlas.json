@@ -1,6 +1,6 @@
 {
  "built_by": "tools/codex-scripts/omni.py build",
- "built_at": "2026-11-28T05:10:31",
+ "built_at": "2026-11-30T01:13:02",
  "note": "框架职业技能图鉴。口径：`omnipulg` = 走万能插（run_task 唯一门）的能力位；`agent-skill` = 由 agent 按技能名加载执行的技能；`design-asset` = 审美素材（料，不是可调用能力）。本图鉴是**现扫**产物，不是手抄清单。",
  "caps_error": "",
  "caps": [
@@ -1541,6 +1541,24 @@
    "unimplemented": false,
    "channel": "omnipulg",
    "invoke": "./pyembed/python.exe tools/codex-scripts/five-dim.py cap llm_status"
+  },
+  {
+   "kind": "model_sync",
+   "domain": "llm",
+   "desc": "模型统一同步层：记下当前会话模型作唯一真源，GBT天真导演/剪辑/出图出片出音乐都跟随它，同时保留 agnes/deepseek/openai/kilo 外部云端接口可随时切回。op=status/announce/get/set/external/verify。会话开局自检须 announce 当前模型。",
+   "desc_tail": "",
+   "desc_full_chars": 154,
+   "desc_truncated": false,
+   "enabled": true,
+   "reason": "",
+   "safe": true,
+   "handler": "model_sync",
+   "requires_params": [],
+   "params_hint": "",
+   "needs_confirmation": false,
+   "unimplemented": false,
+   "channel": "omnipulg",
+   "invoke": "./pyembed/python.exe tools/codex-scripts/five-dim.py cap model_sync"
   },
   {
    "kind": "cloud_llm",
@@ -5281,6 +5299,24 @@
    "invoke": "./pyembed/python.exe tools/codex-scripts/five-dim.py cap collab_gateway"
   },
   {
+   "kind": "collab_flow",
+   "domain": "collab",
+   "desc": "协作群工作流（BMAD 三机制吸收）：统一入口只路由不拍板 · 任务分级 Fast Lane/Full Depth（只减会不减门不减拍板）· 工单=授权边界（scope 外回请示）。三权分离 Router/Decider/Recorder；最终拍板权只归 GBT小土豆V8。op=classify/dispatch/run/accepted/separation。append-only 台账 state/collab_flow/；纯标准库。参考实现 gbt_allinone/collab_flow.py。",
+   "desc_tail": "",
+   "desc_full_chars": 254,
+   "desc_truncated": false,
+   "enabled": true,
+   "reason": "",
+   "safe": false,
+   "handler": "collab_flow",
+   "requires_params": [],
+   "params_hint": "",
+   "needs_confirmation": false,
+   "unimplemented": false,
+   "channel": "omnipulg",
+   "invoke": "./pyembed/python.exe tools/codex-scripts/five-dim.py cap collab_flow"
+  },
+  {
    "kind": "lobehub",
    "domain": "creation",
    "desc": "LobeHub 桌面端（Electron 2.2.18）全控 —— 主人令 2026-09-27「把 LobeHub.lnk 做成**可执行的插件**装到工具区，功能是真的多，**只要是可控制的都要绑上**」：**七大面 76 把可控制键**（设置 23 + **可控制按键 4** + 桌面端真调的接口操作 27 + 助理 9 + 目录 9 …），每把都在 state/surfaces/lobehub.json，**消失即断连**。硬口径：凭据只回形状、**按键名掩码**（密文永不回值）· 在跑的库只读**副本** · 本地文件桥只连 127.0.0.1 且端口取自应用自己的日志（**非 AS…【图鉴截断：原文 482 字（尾部见 desc_tail，打分已接回）】",
@@ -7801,6 +7837,24 @@
    "unimplemented": false,
    "channel": "omnipulg",
    "invoke": "./pyembed/python.exe tools/codex-scripts/five-dim.py cap vision_segment"
+  },
+  {
+   "kind": "face_emotion",
+   "domain": "vision",
+   "desc": "**表情与情绪分析**（开源补齐 · 纯 CPU · 零付费）：OpenCV **YuNet** 找人脸 + ONNX Model Zoo 官方 **emotion-ferplus-8** 判 8 类情绪（中性/喜/惊/哀/怒/厌/惧/蔑）。op=status 看件在不在 · image（一张图逐脸判）· video（全片均匀抽帧出情绪轨迹 + 挑错清单）。**为什么要有它**：原生视觉原本只有读字/定位/检测/跟踪，没有任何表情情绪能力，做片时看不出\"演技平淡/情绪没起伏/脸检不到\"这类问题。边界：只判静态表情类别与置信，不判演技好坏；逆光剪影脸会漏检并如实报漏检率。常用说法：表情 / 情绪…【图鉴截断：原文 338 字（尾部见 desc_tail，打分已接回）】",
+   "desc_tail": " / 喜怒哀乐 / 演员演得怎么样 / 这一段情绪对不对 / 脸有没有表情。",
+   "desc_full_chars": 338,
+   "desc_truncated": true,
+   "enabled": true,
+   "reason": "",
+   "safe": true,
+   "handler": "face_emotion",
+   "requires_params": [],
+   "params_hint": "",
+   "needs_confirmation": false,
+   "unimplemented": false,
+   "channel": "omnipulg",
+   "invoke": "./pyembed/python.exe tools/codex-scripts/five-dim.py cap face_emotion"
   },
   {
    "kind": "vision_track",
@@ -24926,9 +24980,9 @@
  ],
  "design_assets_bulk": [],
  "counts": {
-  "caps": 445,
-  "caps_enabled": 445,
-  "caps_safe_no_args": 280,
+  "caps": 448,
+  "caps_enabled": 448,
+  "caps_safe_no_args": 282,
   "skills": 624,
   "skills_raw_before_dedupe": 1716,
   "skills_multi_root": 518,
