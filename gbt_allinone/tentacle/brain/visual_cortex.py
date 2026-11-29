@@ -734,39 +734,92 @@ def _path_to_frames(path: str, want: str = "image", max_frames: int = 6) -> tupl
                 "size": len(raw), "suffix": suf}
         except Exception as exc:                              # noqa: BLE001
             return [], {"ok": False, "why": "读图失败: %s: %s" % (type(exc).__name__, exc)[:160]}
-    # 视频：ffmpeg 均匀抽帧
+    # 视频：**按片长真均匀抽帧**（2026-11-28 修，实测踩到的病根）。
+    # 旧实现 `-vf fps=N/10 ... -t 10` 看着像"均匀"，实际是"每秒抽 N/10 帧、且只抽片头 10 秒"
+    # ⇒ 99 秒的片子只看了前 10.1%，把开头几秒的画面当成整片结论（实测把同一男主分别说成
+    #   "僧人"和"白袍男子"）。现在先 ffprobe 拿真实时长，再按 duration/N 均分时间点抽帧，
+    #   每帧带真实时间戳（ts），并如实回报覆盖范围。
     try:
         import shutil
         ff = shutil.which("ffmpeg")
+        fp = shutil.which("ffprobe")
         if not ff:
             return [], {"ok": False, "status": "needs_dependency",
                         "missing": ["ffmpeg"],
                         "why": "视频抽帧需要 ffmpeg（本机 PATH 没找到）"}
+        # ① 拿真实时长（取不到就退回旧行为，但如实标注 duration_known=False）
+        dur = None
+        if fp:
+            try:
+                pr = _sp.run([fp, "-v", "error", "-show_entries", "format=duration",
+                              "-of", "default=nw=1:nk=1", str(p)],
+                             capture_output=True, text=True, timeout=60)
+                dur = float((pr.stdout or "").strip())
+                if dur <= 0:
+                    dur = None
+            except Exception:                                  # noqa: BLE001
+                dur = None
+        n = max(1, int(max_frames))
         out = _P(str(p.parent)) / ("_gbt_frames_%d" % int(time.time() * 1000))
         out.mkdir(parents=True, exist_ok=True)
+        if dur:
+            # ② 真均匀：第 i 帧取在 (i+0.5)*dur/n 处，覆盖全片头尾
+            frames, stamps, misses = [], [], []
+            for i in range(n):
+                ts = round((i + 0.5) * dur / n, 3)
+                one = out / ("f-%03d.png" % i)
+                rc = _sp.run([ff, "-y", "-loglevel", "error", "-ss", "%.3f" % ts,
+                              "-i", str(p), "-frames:v", "1",
+                              "-vf", "scale=640:-2", str(one)],
+                             capture_output=True, text=True, timeout=120)
+                if one.is_file() and one.stat().st_size > 0:
+                    frames.append(_b64.b64encode(one.read_bytes()).decode())
+                    stamps.append(ts)
+                else:
+                    misses.append({"ts": ts, "err": (rc.stderr or "")[:80]})
+            if not frames:
+                return [], {"ok": False, "status": "decode_failed",
+                            "why": "ffmpeg 一帧都没抽到（时长 %.1fs）" % dur}
+            return frames, {"ok": True, "kind": "video", "path": str(p),
+                            "frames": len(frames), "suffix": suf, "frame_dir": str(out),
+                            "duration_s": round(dur, 2), "duration_known": True,
+                            "coverage": "全片均匀（%.1fs 内取 %d 帧）" % (dur, len(frames)),
+                            "timestamps": stamps, "missed": misses[:3],
+                            "sampling": "uniform_by_duration"}
+        # ③ 时长拿不到：旧的 fps 抽帧，但**不再 -t 10 截断**，并明确标注未覆盖全片
         cmd = [ff, "-y", "-loglevel", "error", "-i", str(p),
-               "-vf", "fps=%d/%d,scale=640:-2" % (max_frames, 10),
-               str(out / "f-%03d.png"), "-t", "10"]
-        r = _sp.run(cmd, capture_output=True, text=True, timeout=120)
+               "-vf", "fps=%d/10,scale=640:-2" % n, str(out / "f-%03d.png")]
+        r = _sp.run(cmd, capture_output=True, text=True, timeout=300)
         shots = sorted(out.glob("f-*.png"))
         if not shots:
             return [], {"ok": False, "status": "decode_failed",
                         "why": "ffmpeg 没抽出帧: %s" % (r.stderr or "")[:160]}
-        frames = [_b64.b64encode(s.read_bytes()).decode() for s in shots[:max_frames]]
+        frames = [_b64.b64encode(s.read_bytes()).decode() for s in shots[:n]]
         return frames, {"ok": True, "kind": "video", "path": str(p),
-                        "frames": len(frames), "suffix": suf, "frame_dir": str(out)}
+                        "frames": len(frames), "suffix": suf, "frame_dir": str(out),
+                        "duration_known": False, "sampling": "fps_ratio",
+                        "coverage": "时长未知：按 fps=%d/10 抽前 %d 帧（**不保证覆盖全片**）"
+                                    % (n, len(frames))}
     except Exception as exc:                                  # noqa: BLE001
         return [], {"ok": False, "why": "视频抽帧失败: %s: %s" % (type(exc).__name__, exc)[:160]}
 
 
 def _understand_frames(frames: list[str], meta: dict, prompt: str,
                        use_cache: bool = True) -> dict:
-    """对一帧或逐帧调识别后端；云后端不可用就用本地 analyze 兜底，如实标注引擎。"""
+    """对一帧或逐帧调识别后端；云后端不可用就用本地 analyze 兜底，如实标注引擎。
+
+    视频帧若带 `timestamps`（真均匀抽帧时给的秒数），每帧结果里带 `ts`，
+    这样"第几秒发生了什么"是可追的，不是一堆没时间锚点的画面。
+    """
     cortex = get_cortex()
+    _stamps = list(meta.get("timestamps") or [])
     out_frames = []
     for i, fr in enumerate(frames):
         fp = _fingerprint(fr)
         item = {"frame": i, "fingerprint": fp}
+        if i < len(_stamps):
+            item["ts"] = _stamps[i]
+            item["ts_label"] = "%.1fs" % float(_stamps[i])
         if use_cache:
             hit = cortex._cache_hit(fp)
             if hit:

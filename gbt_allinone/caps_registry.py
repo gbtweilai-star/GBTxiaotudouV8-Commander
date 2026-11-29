@@ -3884,6 +3884,18 @@ BENIGN_CAPS = {
         "handler": 'vision_segment',
         "safe": True,
     },
+    "face_emotion": {
+        "domain": 'vision',
+        "desc": ('**表情与情绪分析**（开源补齐 · 纯 CPU · 零付费）：OpenCV **YuNet** 找人脸 + '
+                 'ONNX Model Zoo 官方 **emotion-ferplus-8** 判 8 类情绪（中性/喜/惊/哀/怒/厌/惧/蔑）。'
+                 'op=status 看件在不在 · image（一张图逐脸判）· video（全片均匀抽帧出情绪轨迹 + 挑错清单）。'
+                 '**为什么要有它**：原生视觉原本只有读字/定位/检测/跟踪，没有任何表情情绪能力，'
+                 '做片时看不出"演技平淡/情绪没起伏/脸检不到"这类问题。'
+                 '边界：只判静态表情类别与置信，不判演技好坏；逆光剪影脸会漏检并如实报漏检率。'
+                 '常用说法：表情 / 情绪 / 喜怒哀乐 / 演员演得怎么样 / 这一段情绪对不对 / 脸有没有表情。'),
+        "handler": 'face_emotion',
+        "safe": True,
+    },
     "vision_track": {
         "domain": 'vision',
         "desc": ('**目标跟踪**（贪心 IoU 关联，纯 Python 零依赖 · 不装 supervision）：'

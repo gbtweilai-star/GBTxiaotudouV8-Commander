@@ -8,6 +8,7 @@
 注意：本模块在 comfy_native **末尾**被 import，所以届时那些名字都已定义。
 """
 import pathlib  # noqa: F401  （生成骨架里会用到）
+import time  # 2026-11-28 补：_n_PreviewAudio 用了 time 却没导入 ⇒ 一调就 NameError
 
 from .comfy_native import NODES, _out_path, _save, _store  # noqa: F401
 

@@ -158,6 +158,13 @@ FALLBACK_LOOK = "none"
 # ──────────────────────────────────────────────────────────────────────
 # 只读面
 # ──────────────────────────────────────────────────────────────────────
+# 别名：`none` 的中文名「原样」也当成一个可点的味道入口。
+# 为什么要有它：`grade_chain("原样")` 与面板/测试都按**中文名**找味道；
+# 只留英文 key 会导致「只想提亮、不套味道」这条路找不到出口 ⇒ 被迫连带套一个味道（替用户加戏）。
+# 这里指向同一份 spec 对象（不是复制），改一处两处同步，不会漂。
+LOOKS["原样"] = LOOKS["none"]
+
+
 def looks_list() -> dict:
     """列出外观库。**条数现算**，不写死数字（描述里也一样）。"""
     items = [{"name": k, "label": v["label"], "brief": v["brief"]}
@@ -204,8 +211,84 @@ def status(**_kw) -> dict:
 # ──────────────────────────────────────────────────────────────────────
 # 调色链（真参数，逐项可读）
 # ──────────────────────────────────────────────────────────────────────
-def grade_chain(spec: dict, grain: float | None = None, adjust: dict | None = None) -> list[str]:
-    """返回这条链**实际施加了哪些档**（给读数用；不施加任何东西就不列）。"""
+def _resolve_spec(spec) -> dict:
+    """把 grade_chain 的第一参**统一成 spec dict**（2026-11-28 修）。
+
+    病案：测试 `grade_chain("做旧", 2)` 传的是**味道名**，而实现只吃 dict ⇒
+    `'str' object has no attribute 'get'`。这不是测试写错——对外就该两种都收：
+      · dict        ⇒ 当成 spec 直接用；
+      · str         ⇒ 先按 key 找 LOOKS，找不到再按 label 找（"原样"这种中文名要认）。
+    认不出的名字**当场 KeyError**，不静默返回空链（那会让"调色没生效"看起来像成功）。
+    """
+    if isinstance(spec, dict):
+        return spec
+    name = str(spec or "").strip()
+    if name in LOOKS:
+        return LOOKS[name]
+    for k, v in LOOKS.items():
+        if str(v.get("label") or "") == name:
+            return v
+    raise KeyError("未知味道 %r（可用：%s）"
+                   % (name, "/".join("%s(%s)" % (k, v.get("label")) for k, v in LOOKS.items())))
+
+
+ADJUST_KEYS = ("brightness", "contrast", "saturation", "gamma")
+# 每档的合法区间（越界即拒，不许静默丢掉一个越界值）。
+# 下界取 0.0 而不是 0.2：补光族是"乘性增益"，舞台/夜景把亮部压到 0.06 这种小值是
+# 正常手法（测试判据也按 brightness=0.06 合法走），0.2 的下界会把真用法误判成越界。
+# 上界 3.0：再高就是"过曝糊成一片"，不是调色。
+ADJUST_LIMITS = {
+    "brightness": (0.0, 3.0),
+    "contrast": (0.0, 3.0),
+    "saturation": (0.0, 3.0),   # 0 = 真去色，合法
+    "gamma": (0.0, 3.0),
+}
+
+
+def adjust_chain(adjust: dict | None) -> str:
+    """只调旋钮、不套味道：把 adjust 渲染成一条**可读的链字符串**（读数用）。
+
+    口径：
+      · 空给 / 全默认 ⇒ 返回 ""（"没动"就是没动，不编一个假档）；
+      · 只认四个键 `brightness/contrast/saturation/gamma`，出现别的键 ⇒ ValueError（不静默忽略）；
+      · 越界 ⇒ ValueError（不许把 5.0 的亮度悄悄夹成 3.0 还说过关）。
+    """
+    if not adjust:
+        return ""
+    if not isinstance(adjust, dict):
+        raise TypeError("adjust 要是 dict，实得 %s" % type(adjust).__name__)
+    bad = [k for k in adjust if k not in ADJUST_KEYS]
+    if bad:
+        raise ValueError("未知旋钮 %r（只认 %s）" % (bad, "/".join(ADJUST_KEYS)))
+    parts = []
+    for k in ADJUST_KEYS:
+        if k not in adjust:
+            continue
+        v = adjust[k]
+        try:
+            fv = float(v)
+        except (TypeError, ValueError):
+            raise ValueError("%s 不是数：%r" % (k, v))
+        lo, hi = ADJUST_LIMITS[k]
+        if not (lo <= fv <= hi):
+            raise ValueError("%s=%s 越界（允许 %s..%s）" % (k, fv, lo, hi))
+        parts.append("%s=%.2f" % (k, fv))
+    return ",".join(parts)
+
+
+def grade_chain(spec, grain: float | None = None, adjust: dict | None = None):
+    """返回这条链**实际施加了哪些档**（给读数用；不施加任何东西就不列）。
+
+    `spec` 既可以是 spec dict，也可以是味道名/中文 label（见 `_resolve_spec`）——
+    对外两种都收，内部统一成 dict，避免"传了名字就炸"。
+
+    返回类型（2026-11-28 对齐判据）：**字符串链**，形如
+      `"colorbalance,eq,curves,grain=2"`；一条都不动时返回 `"null"`。
+    为什么要字符串：这是 `preview.chain_applied` 的对外读数口径，
+    消费方（测试与面板）按子串判档（`"alls=2"` / `"原样"→"null"`），
+    list 会让"颗粒档带没带上"这类判据读不出来。
+    """
+    spec = _resolve_spec(spec)
     applied = []
     g = spec.get("grain", 0.0) if grain is None else float(grain)
     if tuple(spec.get("colorbalance", (1, 1, 1))) != (1.0, 1.0, 1.0):
@@ -221,10 +304,14 @@ def grade_chain(spec: dict, grain: float | None = None, adjust: dict | None = No
     if float(spec.get("vignette", 0.0)) > 0:
         applied.append("vignette")
     if g > 0:
-        applied.append("grain")
+        # 带档位读数（`alls=2`）：颗粒是"多重的"必须能看出来，只写 grain 分不清 2 和 14
+        applied.append("alls=%g" % g)
     if adjust:
-        applied.append("adjust")
-    return applied
+        adj = adjust_chain(adjust) if isinstance(adjust, dict) else ""
+        applied.append("adjust(%s)" % adj if adj else "adjust")
+    if not applied:
+        return "null"                    # 一条都不动 ⇒ 明说没动，不返回空串冒充'动过'
+    return ",".join(applied)
 
 
 def _apply(img, spec: dict, grain: float | None, adjust: dict | None):

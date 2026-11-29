@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import time  # 2026-11-28 补：cloud_t2i/img_edit 落盘用时间戳
+import pathlib  # 2026-11-28 补：cloud_understand 用了 pathlib 却没导入（实测 NameError）
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -130,6 +132,7 @@ POSITIONS = [
         "id": "vlm_understand", "cn": "图文理解", "group": "懂", "kind": "vision",
         "src": "huggingface/transformers", "repo": "huggingface/transformers", "stars": 166700,
         "need": ["torch", "transformers"], "weights": "需下载 VLM 权重（1~16GB）",
+        "cloud_ok": True,   # 2026-11-28：本机装不下权重，云端多模态可顶（只花 token）
         "use": "回答「这张图是什么意思」「这个界面在干什么」 —— 语义级理解",
         "kw": ["看懂", "什么意思", "在干什么", "内容是什么", "理解", "描述这张", "语义", "为什么报错"],
         "cost": "高（图片进上下文，吃 token）",
@@ -139,6 +142,7 @@ POSITIONS = [
         "id": "caption", "cn": "图像描述", "group": "懂", "kind": "vision",
         "src": "transformers (BLIP)", "repo": "huggingface/transformers", "stars": 166700,
         "need": ["torch", "transformers"], "weights": "需下载 BLIP 权重（~1GB）",
+        "cloud_ok": True,   # 同上：云端可出 caption
         "use": "给一张图生一句话描述（无需提问）",
         "kw": ["描述图片", "说明这张图", "图里有什么", "caption"],
         "cost": "中",
@@ -212,7 +216,8 @@ POSITIONS = [
         "src": "CompVis/stable-diffusion · huggingface/diffusers",
         "repo": "CompVis/stable-diffusion", "stars": 73479,
         "need": ["torch", "diffusers"], "weights": "需下载 SD 权重（2~7GB）",
-        "use": "文字生成图片",
+        "cloud_ok": True,   # 2026-11-28 实测：云端文生图有 url 回包，本地不装 diffusers 也能出图
+        "use": "文字生成图片（本地 SD 需 diffusers；云端 agnes 文生图实测可用）",
         "kw": ["生成图", "画一张", "文生图", "出图", "作图"],
         "cost": "高",
         "fallback": ["comfy_native"],
@@ -221,7 +226,8 @@ POSITIONS = [
         "id": "img_edit", "cn": "图生图 / 修复", "group": "造", "kind": "comfy_native",
         "src": "huggingface/diffusers", "repo": "huggingface/diffusers", "stars": 34611,
         "need": ["torch", "diffusers"], "weights": "需下载权重（2~7GB）",
-        "use": "改图 / 局部重绘 / 放大洗图",
+        "cloud_ok": True,   # multipart 契约已探明；上游后端 503 时如实报，不假装改图
+        "use": "改图 / 局部重绘 / 放大洗图（云端 /images/edits · multipart）",
         "kw": ["改图", "重绘", "修复", "放大", "高清", "锐化", "洗图", "4k"],
         "cost": "高",
         "fallback": ["comfy_native"],
@@ -272,14 +278,40 @@ def _model_path(rel: str) -> str:
     return os.path.join(_ROOT, *rel.split("/"))
 
 
+def _cloud_vision_ready() -> tuple:
+    """云端视觉能不能顶上来（本地缺权重时的合法退路）。
+
+    返回 (ok, why)。判据：agnes 通道配了 base+key **且** 有一个多模态模型。
+    为什么要有这条路：本机无 CUDA、可用内存 0.8GB，VLM 权重（1~16GB）根本装不下，
+    但「图文理解 / 图像描述」完全能由云端算力做（只花 token）——
+    这是主人 2026-11-28 定的主线：「云端模型反向调用云端算力，本地只做契约与闸」。
+    """
+    try:
+        from .tools.comfy_native import _agnes_conf
+        conf = _agnes_conf()
+        if conf.get("base") and conf.get("key"):
+            return True, "云端 agnes 通道已配（只花 token）"
+        return False, "云端通道未配（AGNES_BASE_URL / AGNES_API_KEY）"
+    except Exception as e:                            # noqa: BLE001
+        return False, "云端通道探不到：%s" % str(e)[:80]
+
+
 def _resolve_status(pos: dict) -> tuple:
-    """返回 (status, missing)。status ∈ available / needs_dependency
+    """返回 (status, missing)。status ∈ available / needs_dependency / available_cloud
 
     模型类能力不靠「有没有写 weights」判断，而是**实地看模型文件在不在** ——
     文件在才叫可用，否则如实报缺哪个文件。这样「装了包但没模型」不会被当成可用。
+
+    2026-11-28 加 `available_cloud`：本地缺权重/缺 torch 时，若该位声明了
+    `cloud_ok=True` 且云端视觉通道就绪 ⇒ 标 `available_cloud`（**能产出视觉，但算力在云端**）。
+    这不是把 needs_dependency 改绿 —— 本地确实没有，只是另有合法退路，口径分开算。
     """
     missing = [pkg for pkg in pos.get("need") or [] if not _has(pkg)]
     if missing:
+        if pos.get("cloud_ok"):
+            ok, why = _cloud_vision_ready()
+            if ok:
+                return "available_cloud", ["本地缺 %s（走云端：%s）" % ("/".join(missing), why)]
         return "needs_dependency", missing
     rel = pos.get("model")
     if rel:
@@ -288,6 +320,10 @@ def _resolve_status(pos: dict) -> tuple:
             return "needs_dependency", ["模型文件缺失（%s）" % rel]
         return "available", []
     if pos.get("weights"):
+        if pos.get("cloud_ok"):
+            ok, why = _cloud_vision_ready()
+            if ok:
+                return "available_cloud", ["本地无权重（走云端：%s）" % why]
         return "needs_dependency", ["模型权重"]
     return "available", []
 
@@ -612,4 +648,188 @@ def run(op: str = "decide", **kw) -> dict:
     if op in ("similarity", "embed", "nearest"):
         from . import vision_embed as VE
         return VE.run(op, **kw)
-    return {"ok": False, "reason": "未知 op: %s（支持 decide/status/matrix/template_match/region_scan/detect/similarity/embed/nearest）" % op}
+    if op in ("understand", "vlm_understand", "caption"):
+        return cloud_understand(kw.get("image") or kw.get("path") or "",
+                                str(kw.get("prompt") or kw.get("q") or ""),
+                                op)
+    if op in ("t2i", "text2image", "generate"):
+        return cloud_t2i(str(kw.get("prompt") or kw.get("q") or ""),
+                         str(kw.get("out") or ""),
+                         str(kw.get("size") or "1024x1024"))
+    if op in ("img_edit", "edit", "inpaint"):
+        return cloud_img_edit(kw.get("image") or kw.get("path") or "",
+                              str(kw.get("prompt") or ""),
+                              str(kw.get("out") or ""))
+    return {"ok": False, "reason": "未知 op: %s（支持 decide/status/matrix/template_match/"
+                                   "region_scan/detect/similarity/embed/nearest/"
+                                   "understand/caption/t2i/img_edit）" % op}
+
+
+def cloud_t2i(prompt: str, out: str = "", size: str = "1024x1024") -> dict:
+    """**文生图（云端执行体）**—— 本地不装 diffusers 也能出图（只花 token）。
+
+    实测（2026-11-28）：`POST /images/generations` 回 `data[0].url`，正常可用。
+    """
+    if not prompt.strip():
+        return {"ok": False, "status": "user_error", "why": "缺 prompt"}
+    ok, why = _cloud_vision_ready()
+    if not ok:
+        return {"ok": False, "status": "needs_dependency", "missing": [why]}
+    try:
+        from .tools.comfy_native import _agnes_image
+        dst = pathlib.Path(out).expanduser() if out else (
+            pathlib.Path("state") / "t2i_out" / ("cloud_%d.png" % int(time.time() * 1000)))
+        r = _agnes_image(prompt=prompt, out=dst, model="agnes-image-2.5-flash", size=size)
+        if not r.get("ok"):
+            return dict(r, op="t2i")
+        return {"ok": True, "op": "t2i", "prompt": prompt, "out": str(dst),
+                "bytes": r.get("bytes"), "engine": "cloud", "model": r.get("model"),
+                "local_weights": False,
+                "note": "算力在云端（只花 token）；本地未装 diffusers"}
+    except Exception as e:                            # noqa: BLE001
+        return {"ok": False, "status": "cloud_error",
+                "detail": "%s: %s" % (type(e).__name__, str(e)[:120])}
+
+
+def cloud_img_edit(image: str, prompt: str, out: str = "") -> dict:
+    """**图生图 / 修复（云端执行体）**—— 必须走 multipart 上传（实测契约）。
+
+    实测（2026-11-28，三条硬证据）：
+      · JSON 传 `image` 字符串 ⇒ 400 `'image' must be provided as a multipart file upload`
+      · JSON 传 `images` 数组  ⇒ 500 `aimage_edit() missing 1 required positional argument`
+      · multipart 传 `image` 文件 ⇒ 服务端接受，当前回
+        `503 ServiceUnavailableError - no available server`（**上游图生图后端不可用**）
+    所以：契约已接对，后端不可用时**如实报 503/upstream_down**，绝不返回假图。
+    """
+    p = pathlib.Path(str(image)).expanduser() if image else None
+    if not p or not p.is_file():
+        return {"ok": False, "status": "not_found", "path": str(image)}
+    if not prompt.strip():
+        return {"ok": False, "status": "user_error", "why": "缺 prompt"}
+    ok, why = _cloud_vision_ready()
+    if not ok:
+        return {"ok": False, "status": "needs_dependency", "missing": [why]}
+    import urllib.error
+    import urllib.request
+    import uuid
+    from .tools.comfy_native import _agnes_conf
+    conf = _agnes_conf()
+    suf = p.suffix.lower().lstrip(".") or "png"
+    mime = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+            "webp": "image/webp"}.get(suf, "application/octet-stream")
+    bd = "----gbt" + uuid.uuid4().hex
+    parts = []
+    for k, v in (("model", "agnes-image-2.5-flash"), ("prompt", prompt),
+                 ("output_format", "png")):
+        parts.append(("--%s\r\n" % bd).encode())
+        parts.append(('Content-Disposition: form-data; name="%s"\r\n\r\n' % k).encode())
+        parts.append(str(v).encode("utf-8"))
+        parts.append(b"\r\n")
+    parts.append(("--%s\r\n" % bd).encode())
+    parts.append(('Content-Disposition: form-data; name="image"; filename="%s"\r\n'
+                  % p.name).encode())
+    parts.append(("Content-Type: %s\r\n\r\n" % mime).encode())
+    parts.append(p.read_bytes())
+    parts.append(b"\r\n")
+    parts.append(("--%s--\r\n" % bd).encode())
+    body = b"".join(parts)
+    req = urllib.request.Request(
+        conf["base"].rstrip("/") + "/images/edits", data=body, method="POST",
+        headers={"Content-Type": "multipart/form-data; boundary=%s" % bd,
+                 "Authorization": "Bearer " + conf["key"]})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            raw = r.read()
+    except urllib.error.HTTPError as e:
+        det = e.read().decode("utf-8", "replace")[:300]
+        st = "upstream_down" if e.code in (500, 502, 503, 504) else "http_error"
+        return {"ok": False, "op": "img_edit", "status": st, "code": e.code,
+                "detail": det,
+                "note": ("multipart 契约已接对；上游图生图后端不可用（实测 503 no available server）"
+                         if st == "upstream_down" else "请求被拒，见 detail")}
+    except Exception as e:                            # noqa: BLE001
+        return {"ok": False, "op": "img_edit", "status": "unreachable",
+                "detail": "%s: %s" % (type(e).__name__, str(e)[:120])}
+    import base64
+    import json as _json
+    try:
+        d = _json.loads(raw.decode("utf-8", "replace"))
+    except Exception:                                 # noqa: BLE001
+        return {"ok": False, "op": "img_edit", "status": "not_json",
+                "head": raw[:160].decode("latin-1", "replace")}
+    item = (d.get("data") or [{}])[0] if isinstance(d.get("data"), list) else {}
+    b64 = item.get("b64_json") or d.get("b64_json")
+    url = item.get("url") or d.get("url")
+    dst = pathlib.Path(out).expanduser() if out else (
+        pathlib.Path("state") / "img_edit_out" / ("edit_%d.png" % int(time.time() * 1000)))
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if b64:
+            dst.write_bytes(base64.b64decode(b64))
+        elif url:
+            with urllib.request.urlopen(urllib.request.Request(
+                    url, headers={"User-Agent": "gbt/1.0"}), timeout=180) as r2:
+                dst.write_bytes(r2.read())
+        else:
+            return {"ok": False, "op": "img_edit", "status": "bad_response",
+                    "detail": "云端没给 url 也没给 b64", "keys": list(d)[:8]}
+    except Exception as e:                            # noqa: BLE001
+        return {"ok": False, "op": "img_edit", "status": "download_failed",
+                "detail": "%s: %s" % (type(e).__name__, str(e)[:120])}
+    return {"ok": True, "op": "img_edit", "src": str(p), "out": str(dst),
+            "bytes": dst.stat().st_size, "engine": "cloud", "local_weights": False}
+
+
+def cloud_understand(image: str, prompt: str = "", op: str = "understand") -> dict:
+    """**图文理解 / 图像描述（云端执行体）**—— 本地无权重时的合法退路。
+
+    2026-11-28 加：本机无 CUDA、可用内存 0.8GB，VLM/BLIP 权重（1~16GB）装不下；
+    但「这张图是什么意思」「图里有什么」完全能由云端多模态算力做（只花 token，
+    符合主人定的「云端模型反向调用云端算力，本地只做契约与闸」主线）。
+
+    口径：
+      · 缺通道 ⇒ 如实 needs_dependency（不假装看懂）；
+      · 真看图 ⇒ 图以 data-URI 进多模态（不是只报文件名）；
+      · 回 `engine=cloud` 并标 `local_weights=False`，让人知道算力在哪。
+    """
+    p = pathlib.Path(str(image)).expanduser() if image else None
+    if not p or not p.is_file():
+        return {"ok": False, "status": "not_found", "path": str(image)}
+    ok, why = _cloud_vision_ready()
+    if not ok:
+        return {"ok": False, "status": "needs_dependency", "missing": [why],
+                "how": "配 AGNES_BASE_URL / AGNES_API_KEY，或装本地权重"}
+    import base64
+    suf = p.suffix.lower().lstrip(".") or "png"
+    mime = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+            "webp": "image/webp", "bmp": "image/bmp"}.get(suf, "application/octet-stream")
+    uri = "data:%s;base64,%s" % (mime, base64.b64encode(p.read_bytes()).decode("ascii"))
+    ask = prompt.strip() or ("用一句话描述这张图：画面主体、动作、场景、氛围。" if op == "caption"
+                             else "这张图是什么意思？说清画面内容、可见文字与场景。")
+    try:
+        from .tools.comfy_native import _agnes_post
+        r = _agnes_post("/chat/completions", {
+            "model": "agnes-3.0-flash",
+            "messages": [{"role": "user", "content": [
+                {"type": "text", "text": ask},
+                {"type": "image_url", "image_url": {"url": uri}}]}],
+            "temperature": 0}, timeout=180)
+    except Exception as e:                            # noqa: BLE001
+        return {"ok": False, "status": "cloud_error",
+                "detail": "%s: %s" % (type(e).__name__, str(e)[:120])}
+    if not r.get("ok"):
+        det = str(r.get("detail") or "")
+        st = "rate_limited" if "rate limit" in det.lower() else (r.get("status") or "cloud_error")
+        return {"ok": False, "status": st, "detail": det[:200],
+                "retry_after_s": 60 if st == "rate_limited" else None}
+    data = r.get("data") or {}
+    try:
+        txt = str((data.get("choices") or [{}])[0].get("message", {}).get("content", "")).strip()
+    except Exception:                                 # noqa: BLE001
+        txt = ""
+    if not txt:
+        return {"ok": False, "status": "empty_answer",
+                "detail": "云端回了空内容（可能限流或图片过大）"}
+    return {"ok": True, "op": op, "path": str(p), "text": txt, "description": txt,
+            "engine": "cloud", "model": "agnes-3.0-flash", "local_weights": False,
+            "note": "算力在云端（只花 token）；本地未装 VLM 权重", "ms": r.get("ms")}

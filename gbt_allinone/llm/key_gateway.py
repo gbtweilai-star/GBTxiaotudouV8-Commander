@@ -169,6 +169,15 @@ def _potato_model() -> str:
 
 
 PROVIDERS = [
+    # ── 🔴 2026-11-29 主人令：**当前会话模型就是这条**（DSH agent-default-model）
+    #    provider: opencode / model: deepseek-v4.1-flash（OpenCode Zen）
+    #    实测 2026-11-29 03:17：GET /models 200（72 模型）、POST /chat/completions 200。
+    #    ⚠️ 端点前置 Cloudflare（未带浏览器 UA 会吃 403 error code 1010，不是鉴权问题）。
+    dict(name="opencode", vault="opencode", envs=["OPENCODE_API_KEY"],
+         url="https://opencode.ai/inference/v1", model="deepseek-v4.1-flash",
+         models=["deepseek-v4.1-flash", "qwen3.8-max", "glm-5.3-flash"],
+         wire="openai", tier="primary", quota_tokens=0, weight=1.50,
+         min_max_tokens=1024),
     # ── 主路（Owner 指定契约，顺序不许动）───────────────────────────
     # 🔴 2026-10-04 优化：agnes-2.5 是**思考型** —— 实测 max_tokens=512 时 token 全烧在
     #    reasoning_content 上、content 返回空（"ok 但空答"）。给下限 1024（调用方给更小值时抬到它），
@@ -177,6 +186,18 @@ PROVIDERS = [
          url="https://apihub.agnes-ai.com/v1", model="agnes-2.5-flash",
          wire="openai", tier="primary", quota_tokens=0, weight=1.00,
          min_max_tokens=1024),
+    # ── 🔴 2026-11-29：DSH 当前对话框主模型车道（xdpool 本地 relay）──────────────
+    #    对话框切到 xdpool-global/hy4flash-free 后，天真导演必须能**真跟随**它，
+    #    而不是 fail-closed 再退 agnes。dsh-xdpool 插件在 127.0.0.1:8326 开了
+    #    OpenAI 兼容 relay（只放行 /v1/chat/completions 与 /v1/models），
+    #    relay key 存 ~/.dsh/.xdpool/aggregate.json 的 relay.key。
+    #    实测：/v1/models 200（390 模型）；chat 带 stream:false 回标准 JSON。
+    #    点名选路靠 prefer=xdpool-global，与列表顺序无关；首位 agnes 契约不变。
+    dict(name="xdpool-global", vault="", envs=[],
+         url="http://127.0.0.1:8326/v1", model="hy4flash-free",
+         models=["hy4flash-free", "hy4flash"],
+         wire="openai", tier="primary", quota_tokens=0, weight=1.60,
+         local_loopback=True, stream=False),
     dict(name="deepseek",  vault="deepseek", envs=["DEEPSEEK_API_KEY"],
          url="https://api.deepseek.com/v1", model="deepseek-flash",
          wire="openai", tier="primary", quota_tokens=0, weight=0.95),
@@ -397,6 +418,20 @@ def key_for(name: str) -> tuple:
     p = _BY_NAME.get(name)
     if not p:
         return "", "unknown-provider"
+    # 2026-11-29 xdpool 本地 relay：key 不在 deepseek_key，而在 DSH 插件自己的
+    # aggregate.json（relay.key）。只读、只进程内用，绝不入账/回显。
+    if p.get("local_loopback"):
+        try:
+            from pathlib import Path as _P
+            import json as _J
+            _agg = _P.home() / ".dsh" / ".xdpool" / "aggregate.json"
+            if _agg.exists():
+                _k = str((_J.loads(_agg.read_text(encoding="utf-8")).get("relay") or {}).get("key") or "")
+                if _k:
+                    return _k, "xdpool-relay"
+        except Exception:                                  # noqa: BLE001
+            pass
+        return "", "xdpool-relay-missing"
     for v in _vaults_of(p):
         k, src = _vault_key(v)
         if k:
@@ -415,6 +450,17 @@ def _present(name: str) -> tuple:
     if p.get("no_key"):
         # 免密 provider（如 Kilo 免费池）：不需要 key，永远在位。
         return True, "no-key"
+    if p.get("local_loopback"):
+        # 2026-11-29 xdpool relay：只查 aggregate.json 的 relay.key 在不在（不解密/不回显）。
+        try:
+            from pathlib import Path as _P
+            import json as _J
+            _agg = _P.home() / ".dsh" / ".xdpool" / "aggregate.json"
+            if _agg.exists() and (_J.loads(_agg.read_text(encoding="utf-8")).get("relay") or {}).get("key"):
+                return True, "xdpool-relay"
+        except Exception:                                  # noqa: BLE001
+            pass
+        return False, "xdpool-relay-missing"
     try:
         from gbt_allinone import deepseek_key as _dk
         for v in _vaults_of(p):

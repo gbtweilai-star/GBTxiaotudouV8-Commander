@@ -88,6 +88,8 @@ def main() -> int:
     ap.add_argument("--blend", type=float, default=0.85, help="贴脸后与原图的融合强度 0-1")
     ap.add_argument("--feather", type=int, default=15, help="边缘羽化半径")
     ap.add_argument("--min-cos", type=float, default=0.60, help="相似度放行线")
+    ap.add_argument("--face-order", default="largest",
+                    choices=["largest", "left", "right"], help="底图多张脸时选哪张")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
 
@@ -129,7 +131,13 @@ def main() -> int:
         return 3
 
     src_face = max(f_src, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
-    dst_face = max(f_dst, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
+    _ordered = sorted(f_dst, key=lambda f: (f.bbox[0] + f.bbox[2]) / 2.0)
+    if a.face_order == "left":
+        dst_face = _ordered[0]
+    elif a.face_order == "right":
+        dst_face = _ordered[-1]
+    else:
+        dst_face = max(f_dst, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
 
     swapped = swapper.get(dst, dst_face, src_face, paste_back=True)
 
@@ -181,7 +189,12 @@ def main() -> int:
     f_out = fa.get(out)  # noqa: 用内存图，不读盘
     cos = 0.0
     if f_out:
-        ref = max(f_out, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
+        # 双人图不能取「最大脸」——那可能是另一个人（实测把男主脸拿去比女主锚脸，cos=0.05）。
+        # 按与本次被换脸的中心最近来认人。
+        _tx = (dst_face.bbox[0] + dst_face.bbox[2]) / 2.0
+        _ty = (dst_face.bbox[1] + dst_face.bbox[3]) / 2.0
+        ref = min(f_out, key=lambda f: ((f.bbox[0] + f.bbox[2]) / 2.0 - _tx) ** 2
+                  + ((f.bbox[1] + f.bbox[3]) / 2.0 - _ty) ** 2)
         cos = _cos(ref.normed_embedding, src_face.normed_embedding)
 
     ok = bool(final.is_file()) and cos >= a.min_cos
@@ -191,7 +204,7 @@ def main() -> int:
         "bytes": final.stat().st_size if final.is_file() else 0,
         "cos": round(cos, 4), "min_cos": a.min_cos,
         "faces_in_base": len(f_dst), "faces_in_anchor": len(f_src),
-        "blend": a.blend, "feather": a.feather,
+        "blend": a.blend, "feather": a.feather, "face_order": a.face_order,
         "engine": "insightface inswapper_128 + LAB 融合",
         "note": "相似度过线才算保脸成功" if ok else "相似度未过线，不算保住",
     }

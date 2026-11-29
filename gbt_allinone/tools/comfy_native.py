@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """comfy_native —— **自食其力的 ComfyUI 能力**（不装重壳，用触手原生小算子出它的能力）。
 
 ## 为什么要它（一手账）
@@ -137,7 +137,11 @@ def gate_image(path: pathlib.Path, expect: dict) -> dict:
 
 
 def gate_any(path: pathlib.Path, expect: dict) -> dict:
-    """非图片产物的闸（glb/json 等）：在、非空、能读、哈希。"""
+    """非图片产物的闸（音频/glb/json 等）：在、非空、能读、哈希。
+
+    音频（.wav/.mp3/.flac/.m4a/.ogg）额外**真解码**：解析头拿采样率/声道/时长，
+    并对 PCM WAV 做一次静音判据 —— 出声了才算过（0 样本的全静音不算产物）。
+    """
     problems = []
     if not path.is_file():
         return {"pass": False, "problems": ["产物不在：%s" % path],
@@ -146,6 +150,56 @@ def gate_any(path: pathlib.Path, expect: dict) -> dict:
     info = {"path": str(path), "exists": True, "bytes": size, "sha256": _sha_file(path)[:16]}
     if size <= 0:
         problems.append("空文件")
+    suffix = path.suffix.lower()
+    # **按真实容器判，不迷信扩展名**（实测踩到：名叫 .wav 的产物开头是 MP3 帧同步）。
+    try:
+        head = path.read_bytes()[:12]
+    except Exception:                                # noqa: BLE001
+        head = b""
+    sniff = None
+    if head[:4] == b"RIFF":
+        sniff = ".wav"
+    elif head[:3] == b"ID3" or (len(head) >= 2 and head[0] == 0xFF and (head[1] & 0xE0) == 0xE0):
+        sniff = ".mp3"
+    elif head[:4] == b"OggS":
+        sniff = ".ogg"
+    elif head[:4] == b"fLaC":
+        sniff = ".flac"
+    is_audio = (suffix in (".wav", ".mp3", ".flac", ".m4a", ".ogg", ".aac", ".opus")
+                or sniff in (".wav", ".mp3", ".ogg", ".flac"))
+    if sniff and sniff != suffix:
+        info["container_mismatch"] = {"ext": suffix, "real": sniff}
+    if is_audio:
+        try:
+            import wave
+            if sniff == ".wav":
+                with wave.open(str(path), "rb") as w:
+                    ch, sw, sr = w.getnchannels(), w.getsampwidth(), w.getframerate()
+                    nf = w.getnframes()
+                    frames = w.readframes(min(nf, sr * 3))
+                dur = round(nf / float(sr), 3) if sr else 0.0
+                info.update({"kind": "audio", "channels": ch, "sample_rate": sr,
+                             "sample_width": sw, "frames": nf, "duration_s": dur})
+                if nf <= 0:
+                    problems.append("音频没有样本（0 帧）")
+                elif dur < (expect.get("min_duration_s") or 0.05):
+                    problems.append("时长太短：%.3fs" % dur)
+                if frames:
+                    peak = max((abs(int.from_bytes(frames[i:i + sw], "little", signed=True))
+                                for i in range(0, len(frames) - sw + 1, sw))) if sw else 0
+                    info["peak"] = peak
+                    if peak == 0:
+                        problems.append("全静音（峰值 0）")
+            else:
+                # MP3/OGG/FLAC：不装能解码（没装解码库），按帧同步+体量兜底，**如实标未验**
+                info.update({"kind": "audio", "decoded": False,
+                             "codec_hint": (sniff or suffix).lstrip(".")})
+                if sniff == ".mp3" and size < 1024:
+                    problems.append("MP3 体量太小（%d B），像空壳" % size)
+                elif not sniff and size < 1024:
+                    problems.append("音频体量太小（%d B），且不认得容器" % size)
+        except Exception as e:                       # noqa: BLE001
+            problems.append("音频解不开：%s" % e)
     if "min_bytes" in expect and size < expect["min_bytes"]:
         problems.append("体量小于 %s（实得 %s）" % (expect["min_bytes"], size))
     return {"pass": not problems, "problems": problems, "info": info}
@@ -327,8 +381,8 @@ _FACE_VENV_PY = r"C:\Users\ADMIN\Desktop\九道神龙诀\.venv_face\Scripts\pyth
 _FACE_SCRIPT = r"C:\Users\ADMIN\Desktop\GBTxiaotudouV8-Commander\tools\codex-scripts\face_lock.py"
 
 
-def _run_face_lock(base: str, face: str, out: str, blend: float = 0.85,
-                   min_cos: float = 0.60) -> dict:
+def _run_face_lock(base: str, face: str, out: str, blend: float = 1.0,
+                   min_cos: float = 0.60, face_order: str = "largest") -> dict:
     """子进程跑贴脸；产物可能在 temp（沙箱子进程写不了工作区），由这里搬回来。"""
     import subprocess
     if not pathlib.Path(_FACE_VENV_PY).is_file():
@@ -338,10 +392,27 @@ def _run_face_lock(base: str, face: str, out: str, blend: float = 0.85,
     if not pathlib.Path(_FACE_SCRIPT).is_file():
         return {"ok": False, "status": "needs_dependency", "missing": _FACE_SCRIPT}
     cmd = [_FACE_VENV_PY, _FACE_SCRIPT, "--base", base, "--face", face,
-           "--out", out, "--blend", str(blend), "--min-cos", str(min_cos), "--json"]
+           "--out", out, "--blend", str(blend), "--min-cos", str(min_cos),
+           "--face-order", str(face_order or "largest"), "--json"]
+    # 🔴 2026-11-29 实测：贴脸 venv 跑在受限身份下，TEMP 不可写 ⇒ tempfile 直接抛
+    #    「No usable temporary directory」；它实际能写的是自己所在的工程目录。
+    #    这里把 TMP/TEMP 指到 venv 根下的 _tmp_face（自动建），不用改脚本。
+    import os
+    env = os.environ.copy()
+    try:
+        _vroot = pathlib.Path(_FACE_VENV_PY).resolve().parents[2]   # ...\九道神龙诀
+        _tmp = _vroot / "_tmp_face"
+        _tmp.mkdir(parents=True, exist_ok=True)
+        env["TMP"] = env["TEMP"] = str(_tmp)
+        # 子进程 stdout 默认走 GBK；不强制 UTF-8 时 JSON 里的中文路径会乱码 ⇒
+        # 这里 is_file() 认不出 staged 产物，搬运就失败。
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUTF8"] = "1"
+    except Exception:                                # noqa: BLE001
+        pass
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=900,
-                           encoding="utf-8", errors="replace")
+                           encoding="utf-8", errors="replace", env=env)
     except Exception as e:                           # noqa: BLE001
         return {"ok": False, "status": "subprocess_failed", "detail": f"{type(e).__name__}: {e}"}
     raw = (p.stdout or "").strip().splitlines()
@@ -408,8 +479,579 @@ def _n_face_lock(inputs: dict, ctx: dict) -> dict:
         return {"ok": False, "error": f"user_error: 锚脸不在: {face}"}
 
     return _run_face_lock(base=base, face=face, out=out,
-                          blend=float(inputs.get("blend") or 0.85),
+                          blend=float(inputs.get("blend") or 1.0),
                           min_cos=float(inputs.get("min_cos") or 0.60))
+
+
+def _face_models():
+    """进程内加载 buffalo_l + inswapper，**只加载一次**。
+
+    🔴 为什么不走 face_lock 的子进程：实测子进程每次 6.7s（venv 起进程 + 载模型），
+       整段 243 帧要 27 分钟。进程内复用后单帧 ~0.3s，是同一份算子的 20 倍速实现。
+       模型来源仍是原来那两个位置（temp 优先，其次 free_pipeline/models）。
+    """
+    global _FACE_APP_CACHE, _FACE_SWAP_CACHE, _np, _cv2
+    if _np is None or _cv2 is None:
+        # 延迟导入：本模块整体不依赖 cv2/numpy，只有本族的算子才需要
+        import numpy as _np_mod
+        import cv2 as _cv2_mod
+        _np, _cv2 = _np_mod, _cv2_mod
+    if _FACE_APP_CACHE is not None and _FACE_SWAP_CACHE is not None:
+        return _FACE_APP_CACHE, _FACE_SWAP_CACHE
+    import os
+    import tempfile
+    swap = ""
+    for c in (os.path.join(tempfile.gettempdir(), "gbt_face_models", "inswapper_128.onnx"),
+              r"C:\Users\ADMIN\Desktop\九道神龙诀\free_pipeline\models\inswapper_128.onnx"):
+        if pathlib.Path(c).is_file():
+            swap = c
+            break
+    if not swap:
+        raise FileNotFoundError("inswapper_128.onnx 不在盘上")
+    root = pathlib.Path(tempfile.gettempdir()) / "gbt_face_models" / "insightface"
+    if not (root / "models").is_dir():
+        root = pathlib.Path.home() / ".insightface"
+    os.environ.setdefault("INSIGHTFACE_HOME", str(root))
+    from insightface.app import FaceAnalysis
+    from insightface.model_zoo import get_model
+    fa = FaceAnalysis(name="buffalo_l", root=str(root), providers=["CPUExecutionProvider"])
+    fa.prepare(ctx_id=-1, det_size=(640, 640))
+    sw = get_model(swap, providers=["CPUExecutionProvider"])
+    _FACE_APP_CACHE, _FACE_SWAP_CACHE = fa, sw
+    return fa, sw
+
+
+_FACE_APP_CACHE = None
+_FACE_SWAP_CACHE = None
+_np = None          # 延迟导入（_face_models 首次调用时填）
+_cv2 = None
+
+
+def _fn_read(p):
+    buf = _np.fromfile(str(p), dtype=_np.uint8)
+    return _cv2.imdecode(buf, _cv2.IMREAD_COLOR) if buf.size else None
+
+
+def _fn_write(p, img) -> bool:
+    ext = pathlib.Path(p).suffix or ".png"
+    ok, buf = _cv2.imencode(ext, img)
+    if not ok:
+        return False
+    buf.tofile(str(p))
+    return pathlib.Path(p).is_file()
+
+
+def _lab_match(roi, ref):
+    lab = _cv2.cvtColor(roi, _cv2.COLOR_BGR2LAB).astype(_np.float32)
+    rlab = _cv2.cvtColor(ref, _cv2.COLOR_BGR2LAB).astype(_np.float32)
+    for i in range(3):
+        lm, ls = lab[..., i].mean(), lab[..., i].std() + 1e-6
+        rm, rs = rlab[..., i].mean(), rlab[..., i].std() + 1e-6
+        lab[..., i] = (lab[..., i] - lm) * (rs / ls) + rm
+    return _cv2.cvtColor(_np.clip(lab, 0, 255).astype(_np.uint8), _cv2.COLOR_LAB2BGR)
+
+
+def _face_weights_probe() -> dict:
+    """探高精度换脸权重在不在盘上（不猜、不造路径）。"""
+    import tempfile
+    roots = [
+        pathlib.Path(tempfile.gettempdir()) / "gbt_face_models",
+        pathlib.Path(r"C:\Users\ADMIN\Desktop\九道神龙诀\free_pipeline\models"),
+    ]
+    want = {
+        "inswapper256": ["inswapper_256.onnx"],
+        "instantid": ["ip-adapter.bin", "ControlNetModel"],
+        "pulid": ["pulid_weights.safetensors"],
+    }
+    found = {}
+    for eng, files in want.items():
+        hit = []
+        for fn in files:
+            for r in roots:
+                p = r / fn
+                if p.exists():
+                    hit.append(str(p))
+                    break
+        found[eng] = {"ok": len(hit) == len(files), "found": hit, "need": files}
+    found["inswapper128"] = {
+        "ok": any((r / "inswapper_128.onnx").is_file() for r in roots),
+        "found": [str(r / "inswapper_128.onnx") for r in roots
+                  if (r / "inswapper_128.onnx").is_file()],
+        "need": ["inswapper_128.onnx"],
+    }
+    return found
+
+
+_CLOUD_BASE = "http://127.0.0.1:8191"
+_CLOUD_INPUT_DIR = r"C:\Users\ADMIN\Desktop\九道神龙诀\comfy_deploy\ComfyUI\input"
+_CLOUD_OUTPUT_DIR = r"C:\Users\ADMIN\Desktop\九道神龙诀\comfy_deploy\ComfyUI\output"
+
+
+def _cloud_post(path: str, payload: dict, timeout: int = 60) -> dict:
+    import urllib.request
+    req = urllib.request.Request(_CLOUD_BASE + path,
+                                 data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(req, timeout=timeout))
+
+
+def _cloud_auth_token() -> dict:
+    """取 ComfyOrg 凭据（**这是云端 GPU 节点唯一的门**）。
+
+    机制（execution.py:207-232 + _io.py:1696 实读）：
+      ComfyCloud 节点的 token 是 `IO.Hidden.auth_token_comfy_org` /
+      `api_key_comfy_org`，**不在节点入参里**，由 `/prompt` 的
+      `extra_data` 注入：
+          extra_data = {"auth_token_comfy_org": ..., "api_key_comfy_org": ...}
+      `_io.py` 明写：`API_KEY_COMFY_ORG` ... allows **skipping signing into a
+      ComfyOrg account on frontend** ⇒ 拿一把 API Key 就能纯程序化驱动，
+      不必依赖浏览器登录态。
+
+    取值顺序：环境变量 → 盘上 .key 文件 → 空（返回缺口，不假装）。
+    """
+    import os
+    out = {"api_key": "", "auth_token": "", "source": ""}
+    # ① API Key（官方推荐：跳过前端登录）
+    for name in ("COMFY_API_KEY", "COMFY_ORG_API_KEY", "COMFY_CLOUD_API_KEY"):
+        v = os.environ.get(name)
+        if v:
+            out["api_key"], out["source"] = v.strip(), "env:%s" % name
+            return out
+    for p in (pathlib.Path(r"C:\Users\ADMIN\.dsh\comfy.key"),
+              pathlib.Path(r"C:\Users\ADMIN\.dsh\comfy_api_key.txt")):
+        if p.is_file():
+            try:
+                v = p.read_text(encoding="utf-8", errors="ignore").strip()
+                if v:
+                    out["api_key"], out["source"] = v, "file:%s" % p.name
+                    return out
+            except Exception:                              # noqa: BLE001
+                pass
+    # ② 前端 auth token（浏览器登录态抠出来的）
+    for name in ("COMFY_AUTH_TOKEN", "AUTH_TOKEN_COMFY_ORG"):
+        v = os.environ.get(name)
+        if v:
+            out["auth_token"], out["source"] = v.strip(), "env:%s" % name
+            return out
+    return out
+
+
+def _cloud_submit(wf: dict, auth: dict = None) -> dict:
+    """把 workflow + extra_data(凭据) 一起提交到 8191。"""
+    extra = {}
+    a = auth if auth is not None else _cloud_auth_token()
+    if a.get("api_key"):
+        extra["api_key_comfy_org"] = a["api_key"]
+    if a.get("auth_token"):
+        extra["auth_token_comfy_org"] = a["auth_token"]
+    payload = {"prompt": wf}
+    if extra:
+        payload["extra_data"] = extra
+    return _cloud_post("/prompt", payload)
+
+
+def _cloud_get(path: str, timeout: int = 60) -> dict:
+    import urllib.request
+    return json.load(urllib.request.urlopen(_CLOUD_BASE + path, timeout=timeout))
+
+
+def _cloud_wait(pid: str, poll_s: float = 3.0, max_s: int = 900) -> dict:
+    """轮询 /history 拿结果；超时如实报。"""
+    import time as _t
+    waited = 0.0
+    while waited < max_s:
+        _t.sleep(poll_s)
+        waited += poll_s
+        try:
+            h = _cloud_get("/history/" + pid)
+        except Exception:                                  # noqa: BLE001
+            continue
+        if pid in h:
+            return h[pid]
+    return {"status": {"status_str": "timeout", "messages": []},
+            "_timeout_s": max_s}
+
+
+def _cloud_stage_image(local_path: str) -> str:
+    """把本地图复制进 8191 的 input/，返回 ComfyUI 内的文件名。"""
+    import shutil
+    src = pathlib.Path(local_path)
+    stem = src.stem.replace(" ", "_")
+    name = "%s_%s%s" % (stem[:40], _now_tag(), src.suffix or ".png")
+    dst = pathlib.Path(_CLOUD_INPUT_DIR) / name
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dst)
+    return name
+
+
+def _now_tag() -> str:
+    import time as _t
+    return _t.strftime("%H%M%S")
+
+
+def _cloud_collect(rec: dict, out: str, kind: str = "image") -> dict:
+    """从 history 记录里取产物文件，按 kind 处理落盘。"""
+    import shutil
+    outputs = rec.get("outputs") or {}
+    files = []
+    for node_id, node_out in outputs.items():
+        for key in ("images", "gifs", "audio", "videos"):
+            for item in (node_out.get(key) or []):
+                if isinstance(item, dict) and item.get("filename"):
+                    files.append(item)
+    if not files:
+        st = (rec.get("status") or {})
+        msg = ""
+        for m in (st.get("messages") or []):
+            if m and m[0] == "execution_error":
+                msg = (m[1] or {}).get("exception_message") or ""
+        return {"ok": False, "status": st.get("status_str") or "no_output",
+                "error": msg.strip()[:300] or "没有产物",
+                "hint": "Unauthorized 表示云端账号未登录；空产物表示节点没执行成功"}
+    f0 = files[0]
+    src = pathlib.Path(_CLOUD_OUTPUT_DIR) / (f0.get("subfolder") or "") / f0["filename"]
+    outp = pathlib.Path(out)
+    outp.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_file():
+        shutil.copyfile(src, outp)
+    return {"ok": outp.is_file(), "out": str(outp),
+            "bytes": outp.stat().st_size if outp.is_file() else 0,
+            "filename": f0["filename"], "n_outputs": len(files)}
+
+
+def _n_cloud_i2v(inputs: dict, ctx: dict) -> dict:
+    """**云端 GPU 图生视频（天真原生节点 → MiniMax H3）**：首帧走锚脸，云端 GPU 出片。
+
+    为什么这是治脸漂的正解：`faceswap` 是"事后贴脸"，本节点是**首帧就把锚脸喂给云端视频模型**，
+    由模型自己在整段里保持一致，不靠逐帧贴。配合 `ComfyCloudMiniMaxH3FirstLastFrameToVideoNode`
+    还能首尾帧同时锁。
+
+    inputs: first_frame（本地图）/ prompt / out / duration?(5) / resolution?(720p)
+            / aspect?(9:16) / seed?(42) / base?(默认 127.0.0.1:8191)
+    """
+    global _CLOUD_BASE
+    first = str(inputs.get("first_frame") or "").strip()
+    prompt = str(inputs.get("prompt") or "").strip()
+    out = str(inputs.get("out") or "").strip()
+    if not first or not pathlib.Path(first).is_file():
+        return {"ok": False, "error": "user_error: 首帧不在: %s" % first}
+    if not prompt:
+        return {"ok": False, "error": "user_error: 缺少 prompt"}
+    if not out:
+        return {"ok": False, "error": "user_error: 缺少 out"}
+    if inputs.get("base"):
+        _CLOUD_BASE = str(inputs["base"]).rstrip("/")
+
+    try:
+        _cloud_get("/system_stats", timeout=10)
+    except Exception as e:                                 # noqa: BLE001
+        return {"ok": False, "status": "cloud_host_down", "base": _CLOUD_BASE,
+                "detail": "%s: %s" % (type(e).__name__, e),
+                "how": "先起云端调度宿主：python main.py --cpu --port 8191"}
+
+    name = _cloud_stage_image(first)
+    wf = {
+        "1": {"class_type": "LoadImage", "inputs": {"image": name}},
+        "2": {"class_type": "ComfyCloudMiniMaxH3ImageToVideoNode",
+              "inputs": {"first_frame": ["1", 0], "prompt": prompt,
+                         "seed": int(inputs.get("seed") or 42),
+                         "aspect_ratio": str(inputs.get("aspect") or "9:16"),
+                         "resolution": str(inputs.get("resolution") or "720p"),
+                         "duration_seconds": int(inputs.get("duration") or 5)}},
+        # H3ImageToVideo 的输出类型是 VIDEO（不是 IMAGE）⇒ 必须接 SaveVideo，不能接 SaveAnimatedWEBP
+        "3": {"class_type": "SaveVideo",
+              "inputs": {"video": ["2", 0], "filename_prefix": "gbt_cloud_i2v",
+                         "format": "auto"}},
+    }
+    auth = {"api_key": str(inputs.get("api_key") or "").strip(),
+            "auth_token": str(inputs.get("auth_token") or "").strip(), "source": "params"}
+    if not auth["api_key"] and not auth["auth_token"]:
+        auth = _cloud_auth_token()
+    try:
+        r = _cloud_submit(wf, auth)
+    except Exception as e:                                 # noqa: BLE001
+        body = ""
+        try:
+            body = e.read().decode(errors="replace")[:400]   # noqa: BLE001
+        except Exception:                                  # noqa: BLE001
+            pass
+        return {"ok": False, "status": "submit_failed", "detail": "%s: %s" % (type(e).__name__, e),
+                "body": body}
+    pid = (r or {}).get("prompt_id")
+    if not pid:
+        return {"ok": False, "status": "no_prompt_id", "resp": r}
+    rec = _cloud_wait(pid, poll_s=float(inputs.get("poll_s") or 3), max_s=int(inputs.get("max_s") or 900))
+    res = _cloud_collect(rec, out, "video")
+    res.update({"node": "cloud_i2v", "prompt_id": pid, "first_frame": name,
+                "auth_source": auth.get("source") or "none",
+                "status_str": (rec.get("status") or {}).get("status_str")})
+    return res
+
+
+def _n_cloud_music(inputs: dict, ctx: dict) -> dict:
+    """**云端 GPU 音乐（天真原生节点 → MiniMax Music3）**：prompt + lyrics → 云端出音频。
+
+    inputs: prompt / out(.mp3) / lyrics?(空=纯器乐) / max_duration?(30) / quality?(V0) / seed?(42)
+    """
+    global _CLOUD_BASE
+    prompt = str(inputs.get("prompt") or "").strip()
+    out = str(inputs.get("out") or "").strip()
+    if not prompt:
+        return {"ok": False, "error": "user_error: 缺少 prompt"}
+    if not out:
+        return {"ok": False, "error": "user_error: 缺少 out"}
+    if inputs.get("base"):
+        _CLOUD_BASE = str(inputs["base"]).rstrip("/")
+    try:
+        _cloud_get("/system_stats", timeout=10)
+    except Exception as e:                                 # noqa: BLE001
+        return {"ok": False, "status": "cloud_host_down", "detail": "%s: %s" % (type(e).__name__, e)}
+
+    wf = {
+        "1": {"class_type": "ComfyCloudMiniMaxMusic3TextToAudioNode",
+              "inputs": {"prompt": prompt, "lyrics": str(inputs.get("lyrics") or ""),
+                         "seed": int(inputs.get("seed") or 42),
+                         "max_duration": float(inputs.get("max_duration") or 30),
+                         "audio_quality": str(inputs.get("quality") or "V0")}},
+        "2": {"class_type": "SaveAudioMP3",
+              "inputs": {"audio": ["1", 0], "filename_prefix": "gbt_cloud_music", "quality": "V0"}},
+    }
+    auth = {"api_key": str(inputs.get("api_key") or "").strip(),
+            "auth_token": str(inputs.get("auth_token") or "").strip(), "source": "params"}
+    if not auth["api_key"] and not auth["auth_token"]:
+        auth = _cloud_auth_token()
+    try:
+        r = _cloud_submit(wf, auth)
+    except Exception as e:                                 # noqa: BLE001
+        return {"ok": False, "status": "submit_failed",
+                "detail": "%s: %s" % (type(e).__name__, e),
+                "auth_source": auth.get("source")}
+    pid = (r or {}).get("prompt_id")
+    if not pid:
+        return {"ok": False, "status": "no_prompt_id", "resp": r}
+    rec = _cloud_wait(pid, poll_s=float(inputs.get("poll_s") or 3), max_s=int(inputs.get("max_s") or 900))
+    res = _cloud_collect(rec, out, "audio")
+    res.update({"node": "cloud_music", "prompt_id": pid,
+                "auth_source": auth.get("source") or "none",
+                "status_str": (rec.get("status") or {}).get("status_str")})
+    return res
+
+
+def _n_face_swap_precise(inputs: dict, ctx: dict) -> dict:
+    """**高精度保脸（依赖壳）**：按 engine 调更高精度的换脸/身份保持算子。
+
+    为什么有这个节点：现役 `face_lock_hd` 底层是 `inswapper_128`，实测身份 cos 天花板
+    0.884–0.901（6 档脸区像素 56–312px 全程平坦，与像素无关）。再往上只能换算法。
+
+    🔴 纪律：**权重不在盘就如实报 needs_dependency + 缺哪个文件 + 放哪里，
+    绝不用 128 算子冒充 256**（空壳不计接入，冒充即缺陷）。
+
+    inputs: base / out / face? / role? / name? / engine?(auto|inswapper256|instantid|pulid|inswapper128)
+            / min_cos?(0.78) / strength?(0.85)
+    """
+    base = str(inputs.get("base") or "").strip()
+    out = str(inputs.get("out") or "").strip()
+    engine = str(inputs.get("engine") or "auto").strip().lower()
+    min_cos = float(inputs.get("min_cos") or 0.78)
+
+    if not base or not pathlib.Path(base).is_file():
+        return {"ok": False, "error": "user_error: 底图不在: %s" % base}
+    if not out:
+        return {"ok": False, "error": "user_error: 缺少 out 路径"}
+
+    face = str(inputs.get("face") or "").strip()
+    if not face:
+        hit = _resolve_anchor_path(role=str(inputs.get("role") or ""),
+                                   name=str(inputs.get("name") or ""))
+        if not hit.get("ok"):
+            return hit
+        face = hit["path"]
+
+    probe = _face_weights_probe()
+
+    if engine == "auto":
+        order = ("inswapper256", "instantid", "pulid")
+        engine = next((e for e in order if probe[e]["ok"]), "")
+
+    if not engine:
+        return {"ok": False, "status": "needs_dependency", "node": "face_swap_precise",
+                "engine": "auto", "gap": probe,
+                "why": "没有任何高精度换脸权重在盘上（只有 inswapper_128，已证明天花板 0.88–0.90）",
+                "how": "把权重放进 %%TEMP%%\\gbt_face_models\\ 或 free_pipeline\\models\\；"
+                       "本机无 CUDA，instantid/pulid 需云端 GPU 才能跑，本机只能走 inswapper256",
+                "spec": "见 九道神龙诀\\SPEC-高精度保脸节点-20261129.md"}
+
+    if not probe.get(engine, {}).get("ok"):
+        return {"ok": False, "status": "needs_dependency", "node": "face_swap_precise",
+                "engine": engine, "gap": probe.get(engine),
+                "why": "点名 engine=%s 但权重不在盘" % engine,
+                "how": "补齐 gap.need 里的文件，或换 engine=auto 让它自己挑可用的"}
+
+    # 128 是现役算子的 engine 名 —— 允许显式点名，但要如实标注它不是高精度
+    if engine == "inswapper128":
+        r = _n_face_lock_hd(dict(inputs, min_cos=min_cos), ctx)
+        r["engine"] = "inswapper128"
+        r["note_precise"] = "点名的是 128 算子：身份 cos 天花板 0.88–0.90，不是高精度"
+        return r
+
+    # 权重在盘但还没有对应算子实现 —— 不装成熟，如实报边界
+    return {"ok": False, "status": "not_implemented", "node": "face_swap_precise",
+            "engine": engine, "weights": probe.get(engine),
+            "why": "权重在盘，但 engine=%s 的推理实现还没接过（inswapper256 需要先验 ONNX 输入规格）" % engine,
+            "next": "先按单张样例验 ONNX 输入形状与输出语义，再一比一实现并真跑"}
+
+
+def _n_face_lock_hd(inputs: dict, ctx: dict) -> dict:
+    """**保脸·高清版（天真原生算子）**：贴脸 → cos 自动择优 → 脸区局部超分锐化 → 复检。
+
+    与 `face_lock` 的差别（这是本节点存在的理由）：
+      ① `face_lock` 走隔离 venv 子进程，**每次 6.7s**（起进程+载模型）；本节点进程内复用模型，
+         单张 ~0.3s，**同段视频快 20 倍**，才谈得上整段处理；
+      ② `face_lock` 只贴一次、参数靠调用方猜；本节点**多组 blend/feather 自动试、按 ArcFace cos
+         择优**，贴完还复检，不过门如实报，不放行；
+      ③ inswapper 输出脸只有 128×128，放大到 1080P 必糊 —— 本节点对**脸区**做 4× LANCZOS + USM
+         再贴回原图，脸是清晰的，背景一像素不动。
+
+    分工（主人令）：**核心能力由天真原生节点定义**，本节点只是算子；
+                      算力只在生成那一段向云端要（direct/i2v_cloud），这里不碰任何外部 API。
+
+    inputs: base / out / face?（默认按 role/name 找锚脸）/ role? / name? /
+            min_cos?（默认 0.78）/ hd?（脸区超分倍数，默认 4，0=不超分）/ sharp?（USM 强度，默认 1.2）
+    """
+    base = str(inputs.get("base") or "").strip()
+    out = str(inputs.get("out") or "").strip()
+    if not base or not pathlib.Path(base).is_file():
+        return {"ok": False, "error": "user_error: 底图不在: %s" % base}
+    if not out:
+        return {"ok": False, "error": "user_error: 缺少 out 路径"}
+
+    face = str(inputs.get("face") or "").strip()
+    if not face:
+        hit = _resolve_anchor_path(role=str(inputs.get("role") or ""),
+                                   name=str(inputs.get("name") or ""))
+        if not hit.get("ok"):
+            return hit
+        face = hit["path"]
+    if not pathlib.Path(face).is_file():
+        return {"ok": False, "error": "user_error: 锚脸不在: %s" % face}
+
+    min_cos = float(inputs.get("min_cos") or 0.78)
+    hd = int(inputs.get("hd") if inputs.get("hd") is not None else 4)
+    sharp = float(inputs.get("sharp") or 1.2)
+
+    try:
+        fa, sw = _face_models()
+    except Exception as e:                                  # noqa: BLE001
+        return {"ok": False, "status": "needs_dependency",
+                "missing": "insightface/inswapper", "detail": "%s: %s" % (type(e).__name__, e)}
+
+    src = _fn_read(face)
+    dst = _fn_read(base)
+    if src is None or dst is None:
+        return {"ok": False, "status": "decode_failed"}
+    f_src = fa.get(src)
+    if not f_src:
+        return {"ok": False, "status": "no_face_in_anchor"}
+    anchor_face = max(f_src, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
+
+    f_dst = fa.get(dst)
+    if not f_dst:
+        return {"ok": False, "status": "no_face_in_base",
+                "hint": "底图没有正脸——换构图/换镜头，或先出正脸首帧"}
+
+    best = None          # (cos, img, blend, feather)
+    tried = []
+    for blend, feather in ((1.0, 28), (0.92, 22), (1.0, 36), (0.85, 18), (0.96, 30)):
+        fp = _lab_match  # 占位，保持局部名清晰
+        faces_now = fa.get(dst)
+        if not faces_now:
+            break
+        dface = max(faces_now, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
+        swapped = sw.get(dst, dface, anchor_face, paste_back=True)
+        x1, y1, x2, y2 = [int(v) for v in dface.bbox]
+        pad = max(8, int(0.35 * max(x2 - x1, y2 - y1)))
+        H, W = dst.shape[:2]
+        bx1, by1 = max(0, x1 - pad), max(0, y1 - pad)
+        bx2, by2 = min(W, x2 + pad), min(H, y2 + pad)
+        roi_new = swapped[by1:by2, bx1:bx2]
+        roi_old = dst[by1:by2, bx1:bx2]
+        out_img = swapped
+        if roi_new.size and roi_old.size:
+            roi_new = _lab_match(roi_new, roi_old)
+            mask = _np.zeros((by2 - by1, bx2 - bx1), _np.uint8)
+            cx = int(dface.kps[:, 0].mean()) - bx1
+            cy = int(dface.kps[:, 1].mean()) - by1
+            ax, ay = max(8, (bx2 - bx1) // 2), max(8, (by2 - by1) // 2)
+            _cv2.ellipse(mask, (cx, cy), (ax, ay), 0, 0, 360, 255, -1)
+            mask = _cv2.GaussianBlur(mask, (feather * 2 + 1, feather * 2 + 1), 0)
+            alpha = (mask.astype(_np.float32) / 255.0)[..., None] * float(blend)
+            out_img = swapped.copy()
+            merged = roi_new.astype(_np.float32) * alpha + roi_old.astype(_np.float32) * (1 - alpha)
+            out_img[by1:by2, bx1:bx2] = _np.clip(merged, 0, 255).astype(_np.uint8)
+        chk = fa.get(out_img)
+        if not chk:
+            tried.append({"blend": blend, "feather": feather, "cos": None})
+            continue
+        cface = max(chk, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
+        cos = float(_np.dot(anchor_face.normed_embedding, cface.normed_embedding))
+        tried.append({"blend": blend, "feather": feather, "cos": round(cos, 4)})
+        if best is None or cos > best[0]:
+            best = (cos, out_img, blend, feather, [int(v) for v in cface.bbox])
+        if cos >= min_cos:
+            break
+
+    if best is None:
+        return {"ok": False, "status": "swap_failed", "tried": tried}
+
+    cos, img, blend, feather, bbox = best
+
+    # 脸区局部超分（背景一像素不动）
+    face_px = 0
+    if hd > 1 and bbox:
+        from PIL import Image as _Img
+        from PIL import ImageFilter as _IF
+        x1, y1, x2, y2 = bbox
+        pad = int(0.45 * max(x2 - x1, y2 - y1))
+        H, W = img.shape[:2]
+        bx1, by1 = max(0, x1 - pad), max(0, y1 - pad)
+        bx2, by2 = min(W, x2 + pad), min(H, y2 + pad)
+        roi = img[by1:by2, bx1:bx2]
+        if roi.size:
+            big = _Img.fromarray(_cv2.cvtColor(roi, _cv2.COLOR_BGR2RGB)).resize(
+                ((bx2 - bx1) * hd, (by2 - by1) * hd), _Img.LANCZOS)
+            if sharp > 0:
+                big = big.filter(_IF.UnsharpMask(radius=2, percent=int(80 * sharp), threshold=3))
+            roi_hd = _cv2.cvtColor(_np.array(big), _cv2.COLOR_RGB2BGR)
+            roi_hd = _cv2.resize(roi_hd, (bx2 - bx1, by2 - by1), interpolation=_cv2.INTER_AREA)
+            # 只把锐化后的脸区按柔和权重叠回，避免锐化边缘硬切
+            mask = _np.zeros((by2 - by1, bx2 - bx1), _np.float32)
+            _cv2.ellipse(mask, ((x1 + x2) // 2 - bx1, (y1 + y2) // 2 - by1),
+                         ((x2 - x1) // 2 + pad // 2, (y2 - y1) // 2 + pad // 2), 0, 0, 360, 1.0, -1)
+            mask = _cv2.GaussianBlur(mask, (31, 31), 0)[..., None]
+            img[by1:by2, bx1:bx2] = _np.clip(
+                roi_hd.astype(_np.float32) * mask + roi.astype(_np.float32) * (1 - mask),
+                0, 255).astype(_np.uint8)
+            face_px = x2 - x1
+
+    out_p = pathlib.Path(out)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    if not _fn_write(str(out_p), img):
+        return {"ok": False, "status": "write_failed", "out": str(out_p)}
+
+    # 最终复检（超分后重量一次，不许拿超分前的读数糊弄）
+    fin = fa.get(_fn_read(str(out_p)))
+    cos_fin = cos
+    if fin:
+        fface = max(fin, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
+        cos_fin = float(_np.dot(anchor_face.normed_embedding, fface.normed_embedding))
+
+    return {"ok": cos_fin >= min_cos, "node": "face_lock_hd", "out": str(out_p),
+            "bytes": out_p.stat().st_size, "cos": round(cos_fin, 4),
+            "cos_before_hd": round(cos, 4), "min_cos": min_cos,
+            "blend": blend, "feather": feather, "hd": hd, "face_px": face_px,
+            "tried": tried,
+            "engine": "insightface inswapper_128 + LAB 融合 + 脸区 %dx 超分" % hd,
+            "note": ("过门" if cos_fin >= min_cos else "未过门（如实报，不放行）")}
 
 
 def _n_direct_locked(inputs: dict, ctx: dict) -> dict:
@@ -434,14 +1076,14 @@ def _n_direct_locked(inputs: dict, ctx: dict) -> dict:
     base_path = out_p.with_name(out_p.stem + "_base" + (out_p.suffix or ".png"))
 
     step1 = _n_direct({"intent": intent, "out": str(base_path),
-                       "llm": inputs.get("llm"), "model": inputs.get("model"),
+                       "model": inputs.get("model"),
                        "size": inputs.get("size")}, ctx)
     if not step1.get("ok"):
         return {"ok": False, "status": step1.get("status"), "step": "cloud_image",
                 "detail": step1.get("detail"), "director": step1.get("director")}
 
     step2 = _run_face_lock(base=str(base_path), face=hit["path"], out=str(out_p),
-                           blend=float(inputs.get("blend") or 0.85),
+                           blend=float(inputs.get("blend") or 1.0),
                            min_cos=float(inputs.get("min_cos") or 0.60))
     # 沙箱实测（2026-11-28）：DSH 下 Python 孙进程连 tempfile 都不可用（No usable temporary
     # directory），insightface/onnx 起不来。所以贴脸这步交回**宿主机（触手）**执行，
@@ -449,7 +1091,7 @@ def _n_direct_locked(inputs: dict, ctx: dict) -> dict:
     if step2.get("status") in ("bad_output", "subprocess_failed") or not step2.get("ok"):
         cmd = [_FACE_VENV_PY, _FACE_SCRIPT, "--base", str(base_path),
                "--face", hit["path"], "--out", str(out_p),
-               "--blend", str(float(inputs.get("blend") or 0.85)),
+               "--blend", str(float(inputs.get("blend") or 1.0)),
                "--min-cos", str(float(inputs.get("min_cos") or 0.60)), "--json"]
         return {
             "ok": False,
@@ -475,6 +1117,59 @@ def _n_direct_locked(inputs: dict, ctx: dict) -> dict:
         "base_image": str(base_path),
         "chain": "云端模型(导演) → 云端算力(出底图) → 本地贴锚脸(保脸) → 过闸",
     }
+
+
+def _n_direct_duo(inputs: dict, ctx: dict) -> dict:
+    """**双人保脸出图**：云端导演 → 云端算力出双人底图 → 左脸贴 role_a → 右脸贴 role_b。
+
+    inputs: intent / out / role_a(左) / role_b(右) / blend?
+    用途：男女主同框。底图必须真检出 ≥2 张脸，否则如实失败（不硬贴成一个人）。
+    """
+    intent = str(inputs.get("intent") or inputs.get("prompt") or "").strip()
+    out = str(inputs.get("out") or "").strip()
+    if not intent or not out:
+        return {"ok": False, "error": "user_error: 需要 intent 和 out"}
+    hit_a = _resolve_anchor_path(role=str(inputs.get("role_a") or "女主"))
+    hit_b = _resolve_anchor_path(role=str(inputs.get("role_b") or "男主"))
+    if not hit_a.get("ok") or not hit_b.get("ok"):
+        return {"ok": False, "status": "anchor_not_found",
+                "a": hit_a.get("detail"), "b": hit_b.get("detail")}
+
+    out_p = pathlib.Path(out)
+    base_path = out_p.with_name(out_p.stem + "_base" + (out_p.suffix or ".png"))
+    mid_path = out_p.with_name(out_p.stem + "_a" + (out_p.suffix or ".png"))
+
+    step1 = _n_direct({"intent": intent, "out": str(base_path),
+                       "model": inputs.get("model"), "size": inputs.get("size")}, ctx)
+    if not step1.get("ok"):
+        return {"ok": False, "status": step1.get("status"), "step": "cloud_image",
+                "detail": step1.get("detail"), "director": step1.get("director")}
+
+    blend = float(inputs.get("blend") or 0.9)
+    a = _run_face_lock(base=str(base_path), face=hit_a["path"], out=str(mid_path),
+                       blend=blend, min_cos=float(inputs.get("min_cos") or 0.60),
+                       face_order="left")
+    if not a.get("ok"):
+        return {"ok": False, "status": a.get("status"), "step": "face_a",
+                "anchor": hit_a["file"], "face": a, "base_image": str(base_path)}
+    if int(a.get("faces_in_base") or 0) < 2:
+        return {"ok": False, "status": "need_two_faces", "step": "face_a",
+                "detail": "底图只检出 %s 张脸，双人同框至少要 2 张" % a.get("faces_in_base"),
+                "base_image": str(base_path), "face": a}
+
+    b = _run_face_lock(base=str(mid_path), face=hit_b["path"], out=str(out_p),
+                       blend=blend, min_cos=float(inputs.get("min_cos") or 0.60),
+                       face_order="right")
+    if not b.get("ok"):
+        return {"ok": False, "status": b.get("status"), "step": "face_b",
+                "anchor": hit_b["file"], "face": b, "partial": str(mid_path),
+                "base_image": str(base_path)}
+
+    return {"ok": True, "node": "direct_duo", "out": str(out_p),
+            "bytes": out_p.stat().st_size if out_p.is_file() else 0,
+            "anchors": {"left": hit_a["file"], "right": hit_b["file"]},
+            "faces": {"a": a, "b": b}, "base_image": str(base_path),
+            "chain": "云端模型(导演) → 云端算力(双人底图) → 左贴女主/右贴男主 → 过闸"}
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -572,23 +1267,64 @@ _AGNES_CONF_CANDIDATES = [
 
 
 def _agnes_conf() -> dict:
-    """取 agnes 云端配置：env 优先，其次盘上的 agnes_config.json（不打印 key）。"""
-    base = (os.environ.get("AGNES_BASE_URL") or os.environ.get("GBT_AGNES_BASE") or "").strip()
-    key = (os.environ.get("AGNES_API_KEY") or os.environ.get("GBT_AGNES_KEY") or "").strip()
-    if base and key:
-        return {"base": base.rstrip("/"), "key": key, "src": "env"}
-    for c in _AGNES_CONF_CANDIDATES:
-        p = pathlib.Path(c)
-        if p.is_file():
-            try:
-                d = json.loads(p.read_text(encoding="utf-8"))
-                b = str(d.get("base_url") or "").strip().rstrip("/")
-                k = str(d.get("api_key") or "").strip()
-                if b and k:
-                    return {"base": b, "key": k, "src": str(p)}
-            except Exception:                        # noqa: BLE001
-                continue
-    return {"base": "", "key": "", "src": None}
+    """取云端算力凭据。**唯一来源：key 网关。**
+
+    🔴 2026-11-29 主人令（永久固化，不再有第二套）：
+
+       整条链只有一条 —— **主模型同步 → key_gateway 选活通道 → 云端算力 → 本地落盘过闸**。
+       「agnes」只是 key_gateway 里的**一个活通道**（key_chain 第 1 位），**不是另一个接入**；
+       所以这里**不许**再出现 env 兜底、配置文件兜底、任何旁路 —— 全部删除。
+
+       病根留档：以前这里自己读 agnes_config.json，那把 key 余额 $0.0027 已耗尽，
+       而网关里存着另一把活 key ⇒ 「网关有算力、天真却 403」，还被误判成「要充值」。
+       教训：凭据只有一个发放处，多一条兜底就是多一条搞混的路。
+    """
+    try:
+        from ..llm import key_gateway as _kg
+        _p = _kg.plan(prefer="agnes")
+        if _p.get("ok") and str(_p.get("chosen") or "") == "agnes":
+            _k, _src = _kg.key_for("agnes")
+            if _k:
+                return {"base": str(_p.get("url") or "").rstrip("/"), "key": _k,
+                        "src": "key_gateway:agnes:%s" % _src}
+        return {"base": "", "key": "", "src": "key_gateway:unavailable",
+                "why": str(_p.get("error") or "网关未给出 agnes 活通道")[:160]}
+    except Exception as _e:                            # noqa: BLE001
+        return {"base": "", "key": "", "src": "key_gateway:error",
+                "why": "%s: %s" % (type(_e).__name__, str(_e)[:140])}
+
+
+def _agnes_get(path: str, timeout: int = 60) -> dict:
+    """调 agnes 的 **GET** 端点（查任务状态用）。
+
+    🔴 2026-11-29 血账：任务查询必须是 GET。之前轮询误用 `_agnes_post` 发 POST，
+    服务端不认，回执永远是空 → 轮询空转到超时，白等 300s 还报「没等到 url」。
+    """
+    import urllib.request
+    import urllib.error
+    conf = _agnes_conf()
+    if not conf["base"] or not conf["key"]:
+        return {"ok": False, "status": "needs_dependency",
+                "missing": ["agnes base_url", "agnes api_key"]}
+    url = f"{conf['base']}{path}"
+    req = urllib.request.Request(url, method="GET")
+    req.add_header("Authorization", f"Bearer {conf['key']}")
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read().decode("utf-8", "replace")
+        return {"ok": True, "data": json.loads(raw) if raw else {},
+                "ms": int((time.time() - t0) * 1000)}
+    except urllib.error.HTTPError as e:
+        try:
+            detail = e.read().decode("utf-8", "replace")[:400]
+        except Exception:                            # noqa: BLE001
+            detail = ""
+        return {"ok": False, "status": "http_error", "code": e.code, "detail": detail,
+                "ms": int((time.time() - t0) * 1000)}
+    except Exception as e:                           # noqa: BLE001
+        return {"ok": False, "status": "unreachable", "detail": f"{type(e).__name__}: {e}",
+                "ms": int((time.time() - t0) * 1000)}
 
 
 def _agnes_post(path: str, body: dict, timeout: int = 180) -> dict:
@@ -657,6 +1393,88 @@ def _agnes_image(prompt: str, out: pathlib.Path, model: str = "agnes-image-2.5-f
             "engine": "cloud", "note": "算力在云端（agnes），本地只落盘与过闸"}
 
 
+def _agnes_image_edit(image_path: str, prompt: str, out: pathlib.Path,
+                      model: str = "agnes-image-2.5-flash", size: str = "") -> dict:
+    """云端**图像编辑**（图生图）：POST /images/edits，落盘到 out。
+
+    🔴 2026-11-29 实测血账（探出来的，别改回 JSON）：
+       `/images/edits` 只吃 **multipart/form-data 文件上传**；
+       传 base64 字符串或 data:URL 一律 422 ——
+       `'image' must be provided as a multipart file upload, not a string.`
+       传 `images=[...]` / `image_url=...` 一律 500 —— 服务端拿不到 image 形参。
+       另外 `/images/variations` 是 501 api_not_implemented，别接。
+    """
+    import urllib.request
+    import urllib.error
+    import uuid
+    conf = _agnes_conf()
+    if not conf["base"] or not conf["key"]:
+        return {"ok": False, "status": "needs_dependency",
+                "missing": ["agnes base_url", "agnes api_key"], "src": conf.get("src")}
+    p = pathlib.Path(str(image_path or ""))
+    if not p.is_file():
+        return {"ok": False, "status": "user_error", "detail": "image 不是本地文件：%s" % image_path}
+    raw = p.read_bytes()
+    bd = "----gbt" + uuid.uuid4().hex
+    body = bytearray()
+    fields = {"model": model, "prompt": str(prompt or "")}
+    if size:
+        fields["size"] = size
+    for k, v in fields.items():
+        body += ("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n"
+                 % (bd, k, v)).encode("utf-8")
+    ctype = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+             "webp": "image/webp"}.get(p.suffix.lower().lstrip("."), "application/octet-stream")
+    body += ("--%s\r\nContent-Disposition: form-data; name=\"image\"; filename=\"%s\"\r\n"
+             "Content-Type: %s\r\n\r\n" % (bd, p.name, ctype)).encode("utf-8")
+    body += raw + b"\r\n"
+    body += ("--%s--\r\n" % bd).encode("utf-8")
+    req = urllib.request.Request(
+        conf["base"] + "/images/edits", data=bytes(body), method="POST",
+        headers={"Authorization": "Bearer %s" % conf["key"],
+                 "Content-Type": "multipart/form-data; boundary=%s" % bd,
+                 "User-Agent": "gbt-tianzhen/1.0"})
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            txt = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        try:
+            detail = e.read().decode("utf-8", "replace")[:400]
+        except Exception:                                # noqa: BLE001
+            detail = ""
+        return {"ok": False, "status": "http_error", "code": e.code, "detail": detail,
+                "ms": int((time.time() - t0) * 1000)}
+    except Exception as e:                               # noqa: BLE001
+        return {"ok": False, "status": "unreachable",
+                "detail": "%s: %s" % (type(e).__name__, e)}
+    try:
+        data = json.loads(txt)
+    except Exception:                                    # noqa: BLE001
+        return {"ok": False, "status": "bad_json", "detail": txt[:300]}
+    item = (data.get("data") or [{}])[0] if isinstance(data.get("data"), list) else {}
+    url = item.get("url") or data.get("url")
+    b64 = item.get("b64_json") or data.get("b64_json") or data.get("image_base64")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if b64:
+            import base64
+            out.write_bytes(base64.b64decode(b64))
+        elif url:
+            req2 = urllib.request.Request(url, headers={"User-Agent": "gbt-tianzhen/1.0"})
+            with urllib.request.urlopen(req2, timeout=180) as resp:
+                out.write_bytes(resp.read())
+        else:
+            return {"ok": False, "status": "bad_response",
+                    "detail": "编辑端点没给 url 也没给 b64", "raw_keys": list(data)[:8]}
+    except Exception as e:                               # noqa: BLE001
+        return {"ok": False, "status": "download_failed", "detail": "%s: %s" % (type(e).__name__, e)}
+    return {"ok": True, "out": str(out), "bytes": out.stat().st_size if out.is_file() else 0,
+            "model": model, "ms": int((time.time() - t0) * 1000), "engine": "cloud",
+            "endpoint": "images/edits",
+            "note": "云端图像编辑（multipart 上传真图），本地只落盘与过闸"}
+
+
 def _n_t2i_cloud(inputs: dict, ctx: dict) -> dict:
     """文生图·云端执行体：agnes 图像算力出图，本地零显存。"""
     prompt = str(inputs.get("prompt") or "").strip()
@@ -677,7 +1495,7 @@ def _n_t2i_cloud(inputs: dict, ctx: dict) -> dict:
 def _n_direct(inputs: dict, ctx: dict) -> dict:
     """**云端模型反向调用云端算力**：先让云端 LLM 当导演写图，再叫云端算力出图。
 
-    inputs: intent(要什么画面) / out(落盘路径) / llm? / model? / size?
+    inputs: intent(要什么画面) / out(落盘路径) / model? / size?
     回执把「导演决策」和「出图结果」分开报，方便追是哪一步花的钱。
     """
     intent = str(inputs.get("intent") or inputs.get("prompt") or "").strip()
@@ -687,73 +1505,26 @@ def _n_direct(inputs: dict, ctx: dict) -> dict:
     if not out:
         return {"ok": False, "error": "user_error: 缺少 out 路径"}
 
-    # 🔴 2026-11-28 模型统一同步（主人令）：导演模型跟随当前会话模型。
-    # 优先级：显式 llm 参数 > model_sync 当前会话模型 > 默认 agnes-3.0-flash。
-    # 显式传参保留外部接口切换能力；未 announce 时自动回退默认，不影响既有链路。
-    llm = str(inputs.get("llm") or "").strip()
-    synced_model = ""
-    if not llm:
-        try:
-            from ..model_sync import run as _sync_get
-            _s = _sync_get("get")
-            synced_model = str((_s or {}).get("model") or "").strip()
-        except Exception:
-            synced_model = ""
-    llm = llm or synced_model or "agnes-3.0-flash"
     model = str(inputs.get("model") or "agnes-image-2.5-flash")
     size = str(inputs.get("size") or "1024x1024")
 
-    director: dict = {"model": llm, "synced": bool(synced_model) and llm == synced_model}
-    # 第 1 步：云端模型当导演（统一同步）
-    # 🔴 2026-11-28：导演走 cloud_llm（9 provider key 链、自动选当前会话可用模型），
-    #    而不是把「会话模型标识」硬塞给 agnes chat 端点（DSH 内部模型名 agnes 不认）。
-    #    显式 llm 参数时仍走 agnes 端点（保留外部接口直连能力）；否则优先 cloud_llm。
+    # 🔴 2026-11-29 主人令「不要其他接口，就跟主模型同步」：
+    #    导演**只走 cloud_llm**，删除 llm 参数与 agnes 端点直连回退。
+    #    cloud_llm 内部读 model_sync 真源 = 当前会话模型，自动跟随、零限流。
+    #    拿不到导演就直接如实失败，**不许偷偷绕去别的接口**（绕了就是搞混的根源）。
     sys_prompt = (
         "你是电影级分镜摄影师。把用户要的画面写成一条可直接送进图像模型的英文提示词："
         "只写画面（主体/动作/环境/光线/镜头/质感），不要解释、不要引号、不要编号，60 词以内。"
     )
-    prompt_from_llm = ""
-    director["llm"] = llm
-    explicit_llm = bool(inputs.get("llm"))
-    if not explicit_llm:
-        # 跟随会话模型池：走 cloud_llm 唯一门，自动挑可用模型
-        try:
-            from ..api import run_task as _rt
-            _d = _rt("cloud_llm", {"op": "chat", "prompt": intent, "system": sys_prompt})
-            _inner = (_d or {}).get("result") or _d or {}
-            # run_task 是三层信封：顶层 result → result.result → 能力位真身
-            if isinstance(_inner.get("result"), dict):
-                _inner = _inner["result"]
-            if _inner.get("ok") and _inner.get("reply"):
-                prompt_from_llm = str(_inner["reply"]).strip()[:800]
-                director.update({"ok": True, "prompt": prompt_from_llm,
-                                 "route": "cloud_llm", "used_model": _inner.get("model"),
-                                 "used_provider": _inner.get("provider")})
-        except Exception as e:                       # noqa: BLE001
-            director["cloud_llm_error"] = str(e)[:200]
+    prompt_from_llm, director = _director_prompt(intent, sys_prompt)
 
+    # 导演拿不到就如实失败，不带病往下走（也就没有"偷偷换接口"这条路）
     if not prompt_from_llm:
-        # 回退：agnes 端点显式模型（外部接口直连 / cloud_llm 不可用）
-        r1 = _agnes_post("/chat/completions", {
-            "model": llm if explicit_llm else "agnes-3.0-flash",
-            "messages": [{"role": "system", "content": sys_prompt},
-                         {"role": "user", "content": intent}],
-            "temperature": 0.7,
-        }, timeout=120)
-        if r1.get("ok"):
-            try:
-                blocks = (r1["data"].get("choices") or [{}])[0].get("message", {}).get("content") or ""
-                director.update({"ok": True, "prompt": str(blocks).strip()[:800],
-                                 "ms": r1.get("ms"), "route": "agnes_direct"})
-            except Exception as e:                   # noqa: BLE001
-                director.update({"ok": False, "detail": f"解析失败: {e}"})
-        elif not director.get("ok"):
-            director.update({"ok": False, "status": r1.get("status"), "detail": r1.get("detail") or r1.get("code")})
+        return {"ok": False, "status": "director_failed", "node": "direct",
+                "director": director, "step": "director",
+                "detail": "导演没有产出提示词（主模型车道与备用 agnes 都不可用）"}
 
-    # 导演失败就直接用原话出图（如实标注退化）
-    prompt_for_image = director.get("prompt") or intent
-    if not director.get("ok"):
-        director["fallback"] = "导演步骤失败，改用原话直接出图（已标注退化）"
+    prompt_for_image = prompt_from_llm
 
     # 第 2 步：云端算力出图
     r2 = _agnes_image(prompt=prompt_for_image, out=pathlib.Path(out), model=model, size=size)
@@ -768,6 +1539,648 @@ def _n_direct(inputs: dict, ctx: dict) -> dict:
         "image": {k: r2.get(k) for k in ("model", "size", "ms", "remote")},
         "chain": "云端模型(导演) → 云端算力(出图) → 本地过闸落盘",
     }
+
+
+# ── 视频节点 · 同一套三段链（主人令 2026-11-29「同步主模型啊」）─────────────
+# 「出视频」和「出图」是同一条链，只是算力端点不同：
+#   ① 导演 = cloud_llm（跟当前会话主模型同步，零限流，不用免费小档）
+#   ② 算力 = agnes 视频端点（/video/generations 优先，/videos 异步兜底）
+#   ③ 本地 = 只落盘 + 过闸（不推理、不改生成物）
+# 🔴 血账：不许拿 agnes_config.json 的 key 裸 POST —— 那样既绕过主模型导演、
+#    又直接啃免费档 RPM，连打几次就 429。所有出片必须走本节点。
+_I2V_LAST_CALL: dict = {"t": 0.0}
+
+
+def _i2v_throttle(min_gap_s: float) -> float:
+    """同进程内两次视频调用强制间隔，防自己把免费额度打爆。返回还需等待秒数。"""
+    import time as _t
+    gap = _t.time() - float(_I2V_LAST_CALL.get("t") or 0)
+    need = float(min_gap_s) - gap
+    if need > 0:
+        return round(need, 1)
+    _I2V_LAST_CALL["t"] = _t.time()
+    return 0.0
+
+
+def _n_music_gen(inputs: dict, ctx: dict) -> dict:
+    """天真·音乐算子：**主模型作曲 → 天真合成 → 落盘过闸**。
+
+    🔴 2026-11-29 主人令：**不接其他任何模型。**
+       作曲的是跟当前会话同步的那个大模型（`cloud_llm`，回执带 synced），
+       不是 lyria/gemini/hf 之类的外部音乐模型 —— 那些一条都不接。
+       云端只出「乐谱」（调性/速度/和弦/旋律），
+       **声音由天真自己的合成器算子在本地产出**。
+
+       链路：cloud_llm 出乐谱 JSON → 本节点合成 WAV（正弦叠泛音 + ADSR 包络）
+             → 落盘 → ffprobe 回读核验。
+    """
+    import json as _json
+    import math
+    import struct
+    import time as _t
+    import wave
+
+    intent = str(inputs.get("intent") or inputs.get("prompt") or "").strip()
+    out = str(inputs.get("out") or "").strip()
+    if not intent:
+        return {"ok": False, "error": "user_error: 缺少 intent（要什么风格/情绪的曲子）"}
+    if not out:
+        return {"ok": False, "error": "user_error: 缺少 out 路径"}
+    out_p = pathlib.Path(out)
+    if out_p.suffix.lower() not in (".wav",):
+        out_p = out_p.with_suffix(".wav")
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    seconds = float(inputs.get("seconds") or 30)
+    seconds = max(4.0, min(120.0, seconds))
+
+    # ① 作曲：跟当前会话同步的大模型（唯一模型）
+    director = {"route": "cloud_llm"}
+    # 🔴 血账：system 里塞 JSON schema 会让主模型把 token 全花在"想"上，
+    #    content 直接空（cloud_llm 的 BUDGET_EATEN）。所以只要求**极简行格式**，
+    #    不给字段表、不给解释空间，让它脱口而出。
+    sys_prompt = (
+        "你是配乐师。直接回乐谱，不要解释、不要思考过程、不要代码块。\n"
+        "第一行：BPM=<数字> KEY=<如 Dm>\n"
+        "之后每行一个音，格式 音名八度:拍数，例如 A4:2\n"
+        "先 4 到 8 行低音和弦根音（写成 X3:4 这种低八度、4 拍一个），"
+        "再 8 到 16 行主旋律（中高音区，1-2 拍一个）。"
+    )
+    try:
+        from ..api import run_task as _rt
+        _d = _rt("cloud_llm", {"op": "chat",
+                              "prompt": "意境：%s\n时长约 %d 秒。" % (intent, int(seconds)),
+                              "system": sys_prompt})
+        _inner = (_d or {}).get("result") or _d or {}
+        # 🔴 run_task 是三层信封：顶层 result → result.result → 能力位真身。
+        #    只剥一层会拿到空 reply（本级信封里没有 reply 字段），必须剥到真身。
+        if isinstance(_inner.get("result"), dict):
+            _inner = _inner["result"]
+        reply = str(_inner.get("reply") or _inner.get("text") or "").strip()
+        director.update({"ok": True, "llm": _inner.get("model"),
+                         "used_model": _inner.get("model"),
+                         "used_provider": _inner.get("provider"),
+                         "synced": bool(_inner.get("synced", True))})
+    except Exception as e:                                  # noqa: BLE001
+        return {"ok": False, "node": "music_gen", "status": "director_failed",
+                "director": director, "detail": str(e)[:200]}
+
+    # 解析行格式乐谱：第一行 BPM=78 KEY=Dm，之后每行 音名八度:拍数
+    import re as _re
+    bpm_m = _re.search(r"BPM\s*=\s*(\d{2,3})", reply, _re.I)
+    key_m = _re.search(r"KEY\s*=\s*([A-Ga-g][#b]?m?)", reply)
+    notes = _re.findall(r"\b([A-G][#b]?)(\d)\s*:\s*(\d+(?:\.\d+)?)", reply)
+    if not notes:
+        return {"ok": False, "node": "music_gen", "status": "score_unparsable",
+                "director": director, "reply_head": reply[:300],
+                "why": "模型回的文本里没解析出 音名八度:拍数 形式的音符"}
+    low = [n for n in notes if int(n[1]) <= 3]
+    high = [n for n in notes if int(n[1]) >= 4]
+    chords = [{"root": "%s%s" % (n[0], n[1]), "quality": "min", "beats": float(n[2])}
+              for n in (low if low else notes[:4])]
+    melody = [{"note": "%s%s" % (n[0], n[1]), "beats": float(n[2])}
+              for n in (high if high else notes)]
+    score = {"bpm": int(bpm_m.group(1)) if bpm_m else 70,
+             "key": key_m.group(1) if key_m else "",
+             "chords": chords, "melody": melody,
+             "instrument": "", "mood": ""}
+
+    # ② 合成：天真自己在本地出声音
+    NOTE = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "F": 5,
+            "F#": 6, "Gb": 6, "G": 7, "G#": 8, "Ab": 8, "A": 9, "A#": 10,
+            "Bb": 10, "B": 11}
+
+    def freq(name):
+        s = str(name or "").strip()
+        if not s:
+            return 0.0
+        n = s[:-1].upper() if s[-1].isdigit() else s.upper()
+        octv = int(s[-1]) if s and s[-1].isdigit() else 4
+        semi = NOTE.get(n)
+        if semi is None:
+            semi = NOTE.get(n.replace("♯", "#").replace("♭", "b"))
+        if semi is None:
+            return 0.0
+        midi = 12 * (octv + 1) + semi
+        return 440.0 * (2 ** ((midi - 69) / 12.0))
+
+    SR = 44100
+    bpm = float(score.get("bpm") or 70)
+    spb = 60.0 / max(30.0, min(200.0, bpm))
+    total_beats = max(8.0, seconds / spb)
+    nsamp = int(total_beats * spb * SR)
+    buf = [0.0] * nsamp
+
+    def add_tone(f0, start_s, dur_s, amp, decay=2.6, harm=((1, 1.0), (2, 0.30), (3, 0.14), (4, 0.06))):
+        if f0 <= 0:
+            return
+        i0 = int(start_s * SR)
+        n = int(dur_s * SR)
+        if i0 >= nsamp:
+            return
+        n = min(n, nsamp - i0)
+        atk = max(1, int(0.012 * SR))
+        for k in range(n):
+            t = k / SR
+            env = (k / atk) if k < atk else math.exp(-decay * (t - 0.012))
+            if env <= 0.0005:
+                continue
+            v = 0.0
+            for mult, w in harm:
+                v += w * math.sin(2 * math.pi * f0 * mult * t)
+            buf[i0 + k] += amp * env * v
+
+    # 和弦铺底
+    t_beat = 0.0
+    for ch in (score.get("chords") or []):
+        beats = float(ch.get("beats") or 4)
+        f0 = freq(ch.get("root"))
+        if f0 > 0:
+            q = str(ch.get("quality") or "min").lower()
+            third = 3 if "min" in q or "dim" in q else (5 if "sus" in q else 4)
+            fifth = 6 if "dim" in q else 7
+            for semi, a in ((0, 0.16), (third, 0.11), (fifth, 0.10)):
+                add_tone(f0 * (2 ** (semi / 12.0)), t_beat * spb, beats * spb, a, decay=1.5)
+        t_beat += beats
+        if t_beat * spb > seconds:
+            break
+
+    # 旋律
+    t_beat = 0.0
+    for nt in (score.get("melody") or []):
+        beats = float(nt.get("beats") or 1)
+        f0 = freq(nt.get("note"))
+        if f0 > 0:
+            add_tone(f0, t_beat * spb, beats * spb * 0.96, 0.22, decay=2.2)
+        t_beat += beats
+        if t_beat * spb > seconds:
+            break
+
+    peak = max((abs(x) for x in buf), default=0.0)
+    if peak <= 1e-9:
+        return {"ok": False, "node": "music_gen", "status": "silent_score",
+                "director": director, "score": score,
+                "why": "乐谱解析出 0 个可发声音符（音名/音高没取到）"}
+    norm = 0.89 / peak
+    frames = bytearray()
+    for x in buf:
+        v = int(max(-32767, min(32767, x * norm * 32767)))
+        frames += struct.pack("<h", v)
+
+    with wave.open(str(out_p), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(bytes(frames))
+
+    size = out_p.stat().st_size
+    return {"ok": True, "node": "music_gen", "status": "done",
+            "director": director, "out": str(out_p), "bytes": size,
+            "sample_rate": SR, "duration_s": round(len(buf) / SR, 3),
+            "score_summary": {"bpm": bpm, "key": score.get("key"),
+                              "instrument": score.get("instrument"),
+                              "mood": score.get("mood"),
+                              "chords": len(score.get("chords") or []),
+                              "melody": len(score.get("melody") or [])},
+            "synth": "native-sine-harmonics+adsr",
+            "model_used": "只走 cloud_llm（跟会话主模型同步），未接任何外部音乐模型"}
+
+def _zhipu_conf() -> dict:
+    """智谱云端算力（CogVideoX-Flash 视频，免费额度）。key 只从环境/盘上取，不回传明文。"""
+    import os
+    key = str(os.environ.get("ZHIPU_API_KEY") or "").strip()
+    src = "env:ZHIPU_API_KEY"
+    if not key:
+        p = pathlib.Path(r"C:\Users\ADMIN\.dsh\zhipu.key")
+        try:
+            if p.is_file():
+                key = p.read_text(encoding="utf-8").strip()
+                src = "file:%s" % p
+        except Exception:                                # noqa: BLE001
+            pass
+    return {"key": key, "src": src,
+            "base": "https://open.bigmodel.cn/api/paas/v4"}
+
+
+def _zhipu_i2v(prompt: str, first_frame: str, out: pathlib.Path,
+               model: str = "cogvideox-flash", size: str = "1024x1024",
+               poll_s: float = 600, quality: str = "",
+               fps: int = 0, duration: int = 0) -> dict:
+    """云端算力：智谱 CogVideoX-Flash 图生视频，产物落 out（不过闸——闸在调用方）。
+
+    为什么加这条路：agnes 视频通道实测会撞免费档 429 / 余额 $0；
+    智谱 CogVideoX-Flash 有免费额度，是**另一条云端算力车道**（不是换模型/换接口）。
+    回执如实带 compute_lane，不许伪装成 agnes。
+    """
+    import base64
+    import io
+    import json as _json
+    import time as _t
+    import urllib.request as _u
+
+    conf = _zhipu_conf()
+    if not conf["key"]:
+        return {"ok": False, "status": "needs_dependency", "compute_lane": "zhipu",
+                "missing": ["ZHIPU_API_KEY"]}
+    if not first_frame or not pathlib.Path(first_frame).is_file():
+        return {"ok": False, "status": "user_error", "compute_lane": "zhipu",
+                "detail": "图生视频需要真实存在的首帧 image"}
+
+    try:
+        from PIL import Image
+        im = Image.open(first_frame).convert("RGB")
+        im.thumbnail((1280, 1280))
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=88)
+        b64 = base64.b64encode(buf.getvalue()).decode()
+    except Exception as e:                               # noqa: BLE001
+        return {"ok": False, "status": "first_frame_failed", "compute_lane": "zhipu",
+                "detail": str(e)[:200]}
+
+    def _post(path: str, body: dict, timeout: int = 180):
+        req = _u.Request(conf["base"] + path, data=_json.dumps(body).encode(),
+                         headers={"Content-Type": "application/json",
+                                  "Authorization": "Bearer " + conf["key"]})
+        try:
+            return _json.loads(_u.urlopen(req, timeout=timeout).read().decode())
+        except Exception as e:                           # noqa: BLE001
+            body_txt = ""
+            try:
+                body_txt = e.read().decode()[:500]       # type: ignore[attr-defined]
+            except Exception:                            # noqa: BLE001
+                pass
+            return {"_error": "%s: %s" % (type(e).__name__, str(e)[:160]),
+                    "_body": body_txt}
+
+    def _get(path: str, timeout: int = 60):
+        req = _u.Request(conf["base"] + path,
+                         headers={"Authorization": "Bearer " + conf["key"]})
+        try:
+            return _json.loads(_u.urlopen(req, timeout=timeout).read().decode())
+        except Exception as e:                           # noqa: BLE001
+            return {"_error": "%s: %s" % (type(e).__name__, str(e)[:160])}
+
+    _body = {"model": model, "prompt": prompt, "image_url": b64,
+             "with_audio": False, "size": size}
+    if quality:
+        _body["quality"] = str(quality)
+    if fps:
+        _body["fps"] = int(fps)
+    if duration:
+        _body["duration"] = int(duration)
+    sub = _post("/videos/generations", _body)
+    vid = sub.get("id") or sub.get("request_id") or ""
+    if not vid:
+        return {"ok": False, "status": "submit_failed", "compute_lane": "zhipu",
+                "detail": _json.dumps(sub, ensure_ascii=False)[:500],
+                "key_src": conf["src"]}
+
+    deadline = _t.time() + float(poll_s)
+    last: dict = {}
+    while _t.time() < deadline:
+        _t.sleep(6)
+        last = _get("/async-result/%s" % vid)
+        st = str(last.get("task_status") or last.get("status") or "").upper()
+        if st in ("SUCCESS", "SUCCEEDED", "DONE"):
+            url = last.get("url") or ""
+            vr = last.get("video_result")
+            if not url and isinstance(vr, list) and vr:
+                url = str((vr[0] or {}).get("url") or "")
+            if not url:
+                return {"ok": False, "status": "no_url", "compute_lane": "zhipu",
+                        "detail": _json.dumps(last, ensure_ascii=False)[:500]}
+            _u.urlretrieve(url, str(out))
+            return {"ok": True, "compute_lane": "zhipu", "model": model,
+                    "out": str(out), "bytes": out.stat().st_size if out.is_file() else 0,
+                    "task_id": vid, "remote": conf["base"],
+                    "note": "云端算力（智谱 CogVideoX-Flash）出片，本地只落盘"}
+        if st in ("FAIL", "FAILED", "ERROR"):
+            return {"ok": False, "status": "task_failed", "compute_lane": "zhipu",
+                    "detail": _json.dumps(last, ensure_ascii=False)[:500]}
+    return {"ok": False, "status": "poll_timeout", "compute_lane": "zhipu",
+            "detail": _json.dumps(last, ensure_ascii=False)[:300]}
+
+
+def _director_prompt(intent: str, sys_prompt: str) -> tuple:
+    """导演：先跟主模型；主模型车道不可用就**显式**退到 agnes 车道（不同密钥不影响）。
+
+    返回 (prompt, director)。拿不到就空串，不编。
+    2026-11-29 主人令：「导演跟生图生视频不同密钥不影响啊」——所以不再因为
+    主模型 provider 未接入 key_gateway 就整条链失败；换 LLM 车道，回执里写明。
+    """
+    from ..api import run_task as _rt
+
+    def _ask(extra: dict) -> dict:
+        try:
+            _d = _rt("cloud_llm", {"op": "chat", "prompt": intent,
+                                   "system": sys_prompt, **extra})
+            _inner = (_d or {}).get("result") or _d or {}
+            if isinstance(_inner.get("result"), dict):
+                _inner = _inner["result"]
+            if _inner.get("ok") and _inner.get("reply"):
+                return {"ok": True, "prompt": str(_inner["reply"]).strip()[:800],
+                        "model": _inner.get("model"),
+                        "provider": _inner.get("provider")}
+            return {"ok": False, "detail": str(
+                _inner.get("why") or _inner.get("error") or _inner.get("detail")
+                or "cloud_llm 没给 reply")[:200]}
+        except Exception as e:                           # noqa: BLE001
+            return {"ok": False, "detail": "%s: %s" % (type(e).__name__, str(e)[:160])}
+
+    director: dict = {"route": "cloud_llm"}
+    first = _ask({})
+    if first.get("ok"):
+        director.update({"ok": True, "llm": first["model"],
+                         "used_model": first["model"],
+                         "used_provider": first["provider"], "synced": True})
+        return first["prompt"], director
+
+    director.update({"ok": False, "first_error": first.get("detail")})
+    fb = _ask({"provider": "agnes", "model": "agnes-2.5-flash"})
+    if fb.get("ok"):
+        director.update({"ok": True, "llm": fb["model"],
+                         "used_model": fb["model"], "used_provider": fb["provider"],
+                         "synced": False, "fallback": "agnes",
+                         "fallback_reason": "主模型车道不可用（不同密钥不影响导演）"})
+        return fb["prompt"], director
+    director["fallback_error"] = fb.get("detail")
+    return "", director
+
+
+def _n_i2v_zhipu(inputs: dict, ctx: dict) -> dict:
+    """天真原生节点：主模型导演 → 智谱 CogVideoX-Flash 云端算力 → 本地落盘过闸。
+
+    inputs: intent / out / image(首帧) / model? / size? / poll_s?
+    与 i2v_cloud 同一套三段链，只是算力车道换成智谱（agnes 429/余额不足时的备用）。
+    """
+    intent = str(inputs.get("intent") or inputs.get("prompt") or "").strip()
+    out = str(inputs.get("out") or "").strip()
+    first_frame = str(inputs.get("image") or "").strip()
+    if not out:
+        return {"ok": False, "error": "user_error: 缺少 out 路径"}
+    if not intent and not first_frame:
+        return {"ok": False, "error": "user_error: 要给 intent 或 image（首帧）"}
+
+    prompt = intent
+    director: dict = {"route": "cloud_llm", "skipped": True}
+    if intent:
+        sys_prompt = (
+            "你是电影级分镜师。把用户要的镜头写成一条可直接送进视频模型的英文提示词："
+            "只写画面与运动（主体动作/镜头运动/环境/光线/时间感），"
+            "不要解释、不要引号、不要编号，60 词以内。")
+        prompt, director = _director_prompt(intent, sys_prompt)
+        if not prompt:
+            return {"ok": False, "status": "director_failed", "node": "i2v_zhipu",
+                    "director": director,
+                    "detail": "主模型同步的导演没有产出提示词；不回退任何外部模型接口"}
+
+    _zm = str(inputs.get("model") or "cogvideox-flash")
+    if _zm.lower().startswith("agnes-video"):
+        _zm = "cogvideox-flash"      # agnes-video 不是智谱模型名，点名它也不会送过去
+    r = _zhipu_i2v(prompt=prompt, first_frame=first_frame,
+                   out=pathlib.Path(out),
+                   model=_zm,
+                   size=str(inputs.get("size") or "1024x1024"),
+                   poll_s=float(inputs.get("poll_s") or 600),
+                   quality=str(inputs.get("quality") or ""),
+                   fps=int(inputs.get("fps") or 0),
+                   duration=int(inputs.get("duration") or 0))
+    if not r.get("ok"):
+        return {"ok": False, "node": "i2v_zhipu", "step": "compute",
+                "director": director, **{k: r[k] for k in r if k != "ok"}}
+    return {"ok": True, "node": "i2v_zhipu", "out": r["out"], "bytes": r.get("bytes"),
+            "director": director, "compute": r,
+            "chain": "云端模型(导演) → 云端算力(智谱 CogVideoX-Flash) → 本地过闸落盘"}
+
+
+def _n_i2v_cloud(inputs: dict, ctx: dict) -> dict:
+    """图生/文生视频·云端执行体：主模型当导演 → agnes 视频算力 → 本地落盘过闸。
+
+    inputs: intent(要什么镜头) / out(落盘 mp4 路径) / image?(首帧) /
+            seconds?(4-12) / size?(默认 720P) / aspect_ratio?(默认 9:16) /
+            model? / llm?(显式点名才走外部接口) / poll_s?(轮询上限)
+    """
+    import time as _t
+    import urllib.request as _u
+
+    intent = str(inputs.get("intent") or inputs.get("prompt") or "").strip()
+    out = str(inputs.get("out") or "").strip()
+    first_frame = str(inputs.get("image") or "").strip()
+    if not intent and not first_frame:
+        return {"ok": False, "error": "user_error: 要给 intent（要什么镜头）或 image（首帧）"}
+    if not out:
+        return {"ok": False, "error": "user_error: 缺少 out 路径"}
+
+    # ── 限流闸：同进程内两次调用至少隔 8 秒，先付代价也比 429 好
+    wait = _i2v_throttle(float(inputs.get("min_gap_s") or 8))
+    if wait > 0:
+        return {"ok": False, "status": "throttled", "wait_s": wait,
+                "detail": "上一发太近，等冷却再发（防免费档 RPM 打爆）"}
+
+    # 🔴 2026-11-29 主人令：「把 agnes-video-2.5 切换 deepseek-v4.1-flash，以导演能力驱动天真」。
+    #    agnes-video-* 不是导演模型（它出不了文字/分镜），点名它一律**重定向**：
+    #    导演 = 主模型（cloud_llm 跟对话框同步），算力 = 智谱 CogVideoX-Flash。
+    #    回执如实带 requested_model_ignored，不伪装成 agnes 出片。
+    requested_model = str(inputs.get("model") or "").strip()
+    ignored_model = ""
+    if requested_model.lower().startswith("agnes-video"):
+        ignored_model = requested_model
+    model = ignored_model or "agnes-video-2.5-flash"   # 仅显式 compute=agnes 兜底时用作算力名
+    secs = max(4.0, min(12.0, float(inputs.get("seconds") or 4)))
+    size = str(inputs.get("size") or "720P")
+    ratio = str(inputs.get("aspect_ratio") or "9:16")
+    out_p = pathlib.Path(out)
+
+    # ── 第 1 步：导演 = 主模型同步（与 direct 节点同一套口径，无任何外部接口）
+    # 🔴 2026-11-29 主人令「不要其他接口，就跟主模型同步」：
+    #    只走 cloud_llm（内部读 model_sync 真源 = 当前会话模型）。
+    #    删掉了 llm 参数与「显式点名走外部」的分支 —— 留那条路就是搞混的根源。
+    director: dict = {"route": "cloud_llm"}
+    sys_prompt = (
+        "你是电影级分镜师。把用户要的镜头写成一条可直接送进视频模型的英文提示词："
+        "只写画面与运动（主体动作/镜头运动/环境/光线/时间感），"
+        "不要解释、不要引号、不要编号，60 词以内。"
+    )
+    prompt_for_video = ""
+    if intent:
+        prompt_for_video, director = _director_prompt(intent, sys_prompt)
+
+    if intent and not prompt_for_video:
+        return {"ok": False, "status": "director_failed", "node": "i2v_cloud",
+                "director": director, "step": "director",
+                "detail": "导演没有产出提示词（主模型与备用 agnes 都不可用）"}
+
+    # ── 第 2 步：云端算力车道选择（2026-11-29 主人令：默认不再接 agnes-video-2.5）
+    #    auto（默认）= 智谱 CogVideoX-Flash 先出；不成再走 agnes。
+    #    显式 compute=agnes 才从 agnes 起手；compute=zhipu 只用智谱。
+    director["driver"] = "main_model:cloud_llm"
+    if ignored_model:
+        director["requested_model_ignored"] = ignored_model
+        director["redirect"] = "agnes-video-* → 导演=主模型 / 算力=智谱 CogVideoX-Flash"
+
+    has_frame = bool(first_frame) and pathlib.Path(first_frame).is_file()
+    lane = str(inputs.get("compute") or "auto").strip().lower()
+    if ignored_model:
+        lane = "zhipu"       # 点名 agnes-video-* 时，一律锁到智谱算力，绝不接 agnes
+    zhipu_tried = False
+    if lane in ("auto", "zhipu") and has_frame:
+        zhipu_tried = True
+        zr = _zhipu_i2v(prompt=prompt_for_video, first_frame=first_frame,
+                        out=pathlib.Path(out),
+                        model=str(inputs.get("zhipu_model") or "cogvideox-flash"),
+                        size=str(inputs.get("zhipu_size") or "1024x1024"),
+                        poll_s=float(inputs.get("poll_s") or 600),
+                        quality=str(inputs.get("quality") or ""),
+                        fps=int(inputs.get("fps") or 0),
+                        duration=int(inputs.get("duration") or 0))
+        if zr.get("ok"):
+            return {"ok": True, "node": "i2v_cloud", "out": zr["out"],
+                    "bytes": zr.get("bytes"), "director": director, "compute": zr,
+                    "step": "zhipu_primary", "compute_lane": "zhipu",
+                    "chain": "云端模型(导演) → 云端算力(智谱 CogVideoX-Flash) → 本地过闸落盘"}
+        if lane == "zhipu":
+            return {"ok": False, "node": "i2v_cloud", "step": "compute",
+                    "director": director, "compute_lane": "zhipu",
+                    "detail": str(zr.get("detail") or zr.get("status"))[:300]}
+        if zr.get("status") == "poll_timeout":
+            # 任务已提交、只是没等到；任务号可续查。别再转 agnes 空等 300s。
+            return {"ok": False, "node": "i2v_cloud", "status": "poll_timeout",
+                    "step": "zhipu_primary", "compute_lane": "zhipu",
+                    "task_id": zr.get("task_id"), "director": director,
+                    "detail": "智谱任务已提交但轮询超时；用 task_id 可续查，不转 agnes"}
+        director["zhipu_primary_error"] = str(zr.get("status") or zr.get("detail"))[:200]
+
+    # ── 第 2 步：agnes 视频算力（先同步端点，再异步端点）
+    # 🔴 2026-11-29 三条实测血账（都是逐条对出来的，别凭直觉改回去）：
+    #   ① body 必须带 mode（网关按 mode 分流读哪个报文），缺了直接 400
+    #      invalid_json「Failed to read request body」；
+    #   ② seconds 必须是字符串（"4" 进业务层，4.0 被拒）；
+    #   ③ **绝对不能自己传 size**：传 "720P" 会撞下游一个自相矛盾的校验
+    #      （报「size must be 720P」正是它自己的默认值），200 都没拿到；
+    #      不传，服务端默认就是 720P，回执里 size 字段仍是 "720P"。
+    has_frame = bool(first_frame) and pathlib.Path(first_frame).is_file()
+    body: dict = {"model": model, "prompt": prompt_for_video,
+                  "mode": "keyframe" if has_frame else "text",
+                  "seconds": str(secs)}
+    # 🔴 第 4 条血账：keyframe（带首帧）模式**不许传 aspect_ratio** ——
+    #    服务端直接 400「keyframe mode cannot set aspect_ratio; output follows
+    #    the input image」。关键帧驱动时画幅跟首帧走，这个参数只能文本模式用。
+    if not has_frame:
+        body["aspect_ratio"] = ratio
+    if has_frame:
+        try:
+            import base64
+            from PIL import Image
+            _im = Image.open(first_frame).convert("RGB").resize((720, 1280))
+            import io as _io
+            _buf = _io.BytesIO()
+            _im.save(_buf, format="JPEG", quality=88)
+            body["first_frame"] = ("data:image/jpeg;base64,"
+                                   + base64.b64encode(_buf.getvalue()).decode())
+        except Exception as e:                       # noqa: BLE001
+            director["first_frame_error"] = str(e)[:120]
+
+    r = _agnes_post("/video/generations", body, timeout=300)
+    video_id = ""
+    url = ""
+    b64 = ""
+    if r.get("ok"):
+        d = r.get("data") or {}
+        if isinstance(d, dict):
+            video_id = str(d.get("video_id") or d.get("id") or d.get("task_id") or "")
+            url = str(d.get("url") or "")
+            b64 = str(d.get("b64_json") or d.get("video_base64") or "")
+            _lst = d.get("data")
+            if not url and isinstance(_lst, list) and _lst:
+                url = str((_lst[0] or {}).get("url") or "")
+    step = "video_generations"
+
+    # 同步端点没给成品也没给任务号 → 降级异步 /videos
+    agnes_why = ""
+    if not (url or b64 or video_id):
+        # 🔴 keyframe 模式必须带 first_frame；上一版把它剥掉后还留着 mode=keyframe，
+        #    服务端直接 400「keyframe mode requires first_frame」。要降级就整份带上。
+        r2 = _agnes_post("/videos", dict(body), timeout=120)
+        if r2.get("ok"):
+            d2 = r2.get("data") or {}
+            if isinstance(d2, dict):
+                video_id = str(d2.get("video_id") or d2.get("id") or d2.get("task_id") or "")
+                url = str(d2.get("url") or "")
+        else:
+            agnes_why = str(r2.get("detail") or r2.get("error") or "")[:300]
+        step = "videos_async"
+
+    # 🔴 2026-11-29 主人令「只要有算力就能生视频」：agnes 视频道撞免费档 429 /
+    #    余额 $0 时，**换一条云端算力车道**（智谱 CogVideoX-Flash，免费额度），
+    #    不换导演模型、不把生成改成外部 API 转发。回执如实标 compute_fallback。
+    if not (url or b64 or video_id) and has_frame and not zhipu_tried:
+        import pathlib as _pl
+        fb = _zhipu_i2v(prompt=prompt_for_video, first_frame=first_frame,
+                        out=_pl.Path(out),
+                        model=str(inputs.get("fallback_model") or "cogvideox-flash"),
+                        size=str(inputs.get("fallback_size") or "1024x1024"),
+                        poll_s=float(inputs.get("poll_s") or 600))
+        if fb.get("ok"):
+            return {"ok": True, "node": "i2v_cloud", "out": fb["out"],
+                    "bytes": fb.get("bytes"), "director": director,
+                    "compute": fb, "step": "zhipu_fallback",
+                    "compute_fallback": {"from": "agnes",
+                                         "why": "agnes_quota_or_rate_limit",
+                                         "detail": agnes_why or str(r.get("detail") or "")[:200]},
+                    "chain": "云端模型(导演) → 云端算力(agnes→智谱 CogVideoX-Flash) → 本地过闸落盘"}
+        director["zhipu_fallback_error"] = str(fb.get("status") or fb.get("detail"))[:200]
+
+    # ── 第 3 步：轮询（仅在拿到任务号时）
+    if not url and not b64 and video_id:
+        deadline = _t.time() + float(inputs.get("poll_s") or 300)
+        last: dict = {}
+        while _t.time() < deadline:
+            _t.sleep(6)
+            # 🔴 查询必须用 GET（`_agnes_get`）。用 POST 打查询端点会拿到空回执，
+            #    表现成「轮询一直空转到超时」，别改回 _agnes_post。
+            pr = _agnes_get(
+                f"/agnesapi?video_id={video_id}&model_name={model}", timeout=60)
+            last = (pr.get("data") or {}) if pr.get("ok") else {}
+            if not isinstance(last, dict):
+                last = {}
+            st = str(last.get("status") or "")
+            if st in ("completed", "failed", "error"):
+                url = str(last.get("url") or "")
+                if st != "completed":
+                    return {"ok": False, "status": "task_failed", "director": director,
+                            "step": step, "video_id": video_id,
+                            "detail": json.dumps(last.get("error") or last)[:300]}
+                break
+        if not url:
+            return {"ok": False, "status": "poll_timeout", "director": director,
+                    "step": step, "video_id": video_id,
+                    "detail": f"轮询 {inputs.get('poll_s') or 300}s 没等到 url"}
+
+    if not (url or b64):
+        # 如实上报服务端原话，不猜
+        return {"ok": False, "status": r.get("status") or "no_output",
+                "director": director, "step": step,
+                "detail": (r.get("detail") or r.get("code") or "端点没给 url / b64 / 任务号")[:300]}
+
+    # ── 第 4 步：落盘
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if b64:
+            import base64
+            out_p.write_bytes(base64.b64decode(b64))
+        else:
+            req = _u.Request(url, headers={"User-Agent": "gbt-tianzhen/1.0"})
+            with _u.urlopen(req, timeout=300) as resp:
+                out_p.write_bytes(resp.read())
+    except Exception as e:                           # noqa: BLE001
+        return {"ok": False, "status": "download_failed", "director": director,
+                "detail": f"{type(e).__name__}: {e}"}
+
+    return {"ok": True, "node": "i2v_cloud", "out": str(out_p),
+            "bytes": out_p.stat().st_size if out_p.is_file() else 0,
+            "engine": "cloud", "model": model, "size": size,
+            "seconds": secs, "aspect_ratio": ratio, "video_id": video_id or None,
+            "step": step, "director": director,
+            "chain": "云端主模型(导演) → 云端算力(视频) → 本地过闸落盘"}
 
 
 NODES = {
@@ -785,18 +2198,68 @@ NODES = {
                   "out": ["out"], "writes": True,
                   "desc": "文生图·**云端执行体**（agnes 图像算力，本地零显存）—— 真出图，产物过闸"},
     "direct": {"fn": _n_direct,
-               "in": ["intent", "out", "llm?", "model?", "size?"],
+               "in": ["intent", "out", "model?", "size?"],
                "out": ["out"], "writes": True,
                "desc": "**云端模型反向调用云端算力**：云端 LLM 当导演写提示词 → 云端图像算力出图 → 本地过闸落盘"},
+    "i2v_cloud": {"fn": _n_i2v_cloud,
+                  "in": ["intent", "out", "image?", "seconds?", "size?",
+                         "aspect_ratio?", "model?", "poll_s?", "min_gap_s?",
+                         "compute?", "zhipu_model?", "zhipu_size?",
+                         "quality?", "fps?", "duration?"],
+                  "out": ["out"], "writes": True,
+                  "desc": "**出视频·云端执行体**：主模型同步当导演 → 云端算力（默认智谱 CogVideoX-Flash，"
+                          "compute=agnes 才走 agnes 视频道）→ 本地过闸落盘；"
+                          "内置限流闸（同进程两发至少隔 8s），不裸打免费档"},
+    "i2v_zhipu": {"fn": _n_i2v_zhipu,
+                  "in": ["intent", "out", "image?", "model?", "size?", "poll_s?",
+                         "quality?", "fps?", "duration?"],
+                  "out": ["out"], "writes": True,
+                  "desc": "**图生视频·云端执行体（智谱 CogVideoX-Flash 算力）**：主模型同步当导演 → "
+                          "智谱免费视频算力 → 本地过闸落盘；agnes 429/余额不足时的备用算力车道"},
+    "music_gen": {"fn": _n_music_gen,
+                  "in": ["intent", "out", "seconds?", "model?"],
+                  "desc": "天真·音乐算子：云端算力出乐→本地落盘过闸；算力同出图出视频，走 key_gateway 主模型同步；无音乐通道时如实报 needs_dependency"},
+    "cloud_i2v": {"fn": _n_cloud_i2v,
+                  "in": ["first_frame", "prompt", "out", "duration?", "resolution?",
+                         "aspect?", "seed?", "base?", "api_key?", "auth_token?",
+                         "poll_s?", "max_s?"],
+                  "out": ["out"], "writes": True,
+                  "desc": "**云端 GPU 图生视频（MiniMax H3）**：首帧喂锚脸 → 云端 GPU 出片，"
+                          "由模型自己保持整段一致，**不靠逐帧事后贴脸**（治脸漂的正解）。"
+                          "走 127.0.0.1:8191 的 ComfyCloud 节点，需 comfy.org 登录态"},
+    "cloud_music": {"fn": _n_cloud_music,
+                    "in": ["prompt", "out", "lyrics?", "max_duration?", "quality?",
+                           "seed?", "base?", "api_key?", "auth_token?", "poll_s?", "max_s?"],
+                    "out": ["out"], "writes": True,
+                    "desc": "**云端 GPU 音乐（MiniMax Music3）**：prompt+lyrics → 云端出音频（mp3，V0 最高）"},
+    "face_swap_precise": {"fn": _n_face_swap_precise,
+                          "in": ["base", "out", "role?", "name?", "face?", "engine?",
+                                 "min_cos?", "strength?"],
+                          "out": ["out"], "writes": True,
+                          "tier": "needs_dependency",
+                          "desc": "**高精度保脸（依赖壳）**：按 engine 调 inswapper256/instantid/pulid；"
+                                  "权重不在盘如实报 needs_dependency + 缺哪个文件放哪里，**绝不用 128 冒充 256**。"
+                                  "现役 face_lock_hd 的 cos 天花板 0.884–0.901 就是 128 的固有精度"},
+    "face_lock_hd": {"fn": _n_face_lock_hd,
+                     "in": ["base", "out", "role?", "name?", "face?", "min_cos?", "hd?", "sharp?"],
+                     "out": ["out"], "writes": True,
+                     "desc": "**保脸·高清版（天真原生算子）**：进程内复用模型 + 多组 blend/feather 按 cos 自动择优"
+                             " + 脸区局部超分锐化；单张约 0.3s（旧 face_lock 子进程 6.7s/张），过不了 min_cos 如实报不放行"},
     "face_lock": {"fn": _n_face_lock,
                   "in": ["base", "out", "role?", "name?", "face?", "blend?", "min_cos?"],
                   "out": ["out"], "writes": True,
                   "desc": "**保脸**：把锚脸贴到底图上（insightface inswapper + LAB 融合），回执带相似度 cos，过线才算成"},
     "direct_locked": {"fn": _n_direct_locked,
                       "in": ["intent", "out", "role?", "name?", "blend?",
-                             "min_cos?", "llm?", "model?", "size?"],
+                             "min_cos?", "model?", "size?"],
                       "out": ["out"], "writes": True,
                       "desc": "**保脸出图（一步到位）**：云端导演 → 云端出底图 → 本地贴锚脸 → 过闸；脸永远取自锚脸不漂"},
+    "direct_duo": {"fn": _n_direct_duo,
+                   "in": ["intent", "out", "role_a?", "role_b?", "blend?",
+                          "min_cos?", "model?", "size?"],
+                   "out": ["out"], "writes": True,
+                   "desc": "**双人保脸出图（男女主同框）**：云端导演 → 云端算力出双人底图 → "
+                           "左脸贴 role_a → 右脸贴 role_b → 过闸；必须真检出两张脸"},
     "copy": {"fn": _n_copy, "in": ["src", "out"], "out": ["out"], "writes": True,
              "desc": "原样落盘（图里做物化）"},
     "sha": {"fn": _n_sha, "in": ["path"], "out": ["sha256"], "writes": False,
@@ -804,7 +2267,7 @@ NODES = {
     "info": {"fn": _n_info, "in": ["image"], "out": ["width", "height"], "writes": False,
              "desc": "读图元信息（只读）"},
 }
-_WRITE_OPS = ("run",)
+_WRITE_OPS = ("run", "remote_run")
 _READ_OPS = ("status", "nodes", "graph", "gate", "contract", "validate",
              "coverage", "harvest", "import", "import_dir", "runs")
 
@@ -1035,6 +2498,53 @@ def _probe_engine(base: str, timeout: float = 2.5) -> dict:
         return {"ok": False, "base": base, "why": f"{type(e).__name__}"}
 
 
+def _op_remote_run(payload: dict) -> dict:
+    """**天真驱动秋叶执行体**（op=remote_run）：图天真下发 → 秋叶跑 → 产物拷回本地过闸。
+
+    分工写死（主人令）：
+      · 天真是**定义方+调度方**：workflow/prompt 由天真给，产物由天真拷回、过闸、记账；
+      · 秋叶只当**本地执行体**（它自带 1468 节点与 CUDA 运行库，--cpu 能跑纯 CPU 节点）；
+      · 云端算力仍归 cloud 通道，不经秋叶转手。
+
+    payload: prompt?（ComfyUI {id:{class_type,inputs}}）/ demo?=true 跑自证图 /
+             base?（默认 8189）/ out_dir?（产物落目录）/ poll_s?
+    """
+    from . import comfy_aki_remote as _bridge
+    wf = payload.get("workflow")
+    converted = None
+    if wf:
+        # 天真 workflow（nodes/edges）→ ComfyUI prompt：转换器真源在 comfy_aki_remote
+        converted = _bridge.to_comfy_prompt(wf)
+        if not converted:
+            return {"ok": False, "op": "remote_run", "status": "bad_workflow",
+                    "error": "user_error: workflow 里没有可转换的节点"}
+        prompt = converted
+    else:
+        prompt = payload.get("prompt")
+    if payload.get("demo") or not prompt:
+        prompt = dict(_bridge.DEMO_PROMPT)
+    if not isinstance(prompt, dict) or not prompt:
+        return {"ok": False, "op": "remote_run", "error": "user_error: prompt 必须是 ComfyUI 字典"}
+    out_dir = str(payload.get("out_dir") or "").strip()
+    if not out_dir:
+        out_dir = str(pathlib.Path(__file__).resolve().parent.parent / "store" / "aki_out")
+    r = _bridge.remote_run(prompt, base=str(payload.get("base") or "http://127.0.0.1:8189"),
+                           poll_s=float(payload.get("poll_s") or 300), copy_to=out_dir)
+    r["op"] = "remote_run"
+    r["chain"] = "天真(定义+调度+过闸) → 秋叶8189(本地执行体) → 产物拷回"
+    if r.get("ok"):
+        import hashlib
+        for it in r.get("saved") or []:
+            p = pathlib.Path(it["path"])
+            if p.is_file():
+                it["sha256"] = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+    _append_run({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "kind": "remote_run",
+                 "ok": r.get("ok"), "prompt_id": r.get("prompt_id"),
+                 "engine": r.get("engine"), "saved": r.get("saved"),
+                 "seconds": r.get("elapsed_s")})
+    return r
+
+
 def _op_engines(payload: dict) -> dict:
     """一套契约、两个执行体（主人令 2026-11-28「把 ComfyUI 化为天真原生能力」）。
 
@@ -1154,8 +2664,24 @@ def _op_single(payload: dict) -> dict:
     inputs = dict(payload.get("inputs") or {})
     res = spec["fn"](inputs, {})
     out = {"ok": bool(res.get("ok")), "node": kind, "result": res}
-    if spec.get("writes") and res.get("ok") and res.get("out"):
-        g = gate_image(pathlib.Path(res["out"]), dict(payload.get("expect") or {}))
+    # 产物路径：图片节点回 "out"，音频/其他节点回 "out"/"audio"/"path" —— 都要认。
+    art = res.get("out") or res.get("audio") or res.get("path")
+    if spec.get("writes") and res.get("ok") and art:
+        # 按**真实后缀**选闸（原实现在这里写死 gate_image，导致合法 WAV 被判
+        # "不是有效图"——2026-11-28 实测踩到，与 run_workflow 的口径对齐）。
+        _sfx = pathlib.Path(str(art)).suffix.lower()
+        if _sfx not in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff",
+                        ".wav", ".mp3", ".flac", ".m4a", ".ogg", ".aac", ".opus"):
+            # 未知后缀：嗅一下头部，是音频就当音频判
+            try:
+                _h = pathlib.Path(str(art)).read_bytes()[:4]
+            except Exception:                        # noqa: BLE001
+                _h = b""
+            if _h[:4] == b"RIFF" or _h[:3] == b"ID3" or (_h and _h[0] == 0xFF):
+                _sfx = ".mp3"
+        fn = gate_image if _sfx in (".png", ".jpg", ".jpeg", ".webp", ".bmp",
+                                    ".tif", ".tiff") else gate_any
+        g = fn(pathlib.Path(str(art)), dict(payload.get("expect") or {}))
         out["gate"] = g
         out["ok"] = out["ok"] and g["pass"]
         out["note"] = "产物过闸才认账（闸是唯一真源）"
@@ -1193,6 +2719,8 @@ def run(payload: dict | None = None) -> dict:
         return _op_validate(payload)
     if op == "engines":
         return _op_engines(payload or {})
+    if op == "remote_run":
+        return _op_remote_run(payload or {})
     if op == "anchors":
         return _op_anchors(payload or {})
     if op == "anchor":
@@ -1757,9 +3285,15 @@ def _op_validate(payload: dict) -> dict:
         incoming.setdefault(to, set()).add(str(e.get("field") or "").split("->")[-1])
     for n in nodes:
         nm = n.get("node")
-        if nm in NODES:
+        spec = NODES.get(nm)
+        # 🔴 2026-11-29：秋叶契约全量补齐后，**"名字齐了"不等于"能力齐了"**。
+        #    D_model（要权重/无 CUDA）、C_unknown（包没装）这两档只是如实桩，
+        #    必须继续按「契约已纳·原生未接」报警 —— 否则就是把壳谎报成能力。
+        if spec is not None and spec.get("tier") in ("D_model", "C_unknown"):
+            contract_only_used.append(nm)
+            continue
+        if spec is not None:
             native_used.append(nm)
-            spec = NODES[nm]
             # 2026-10-21 修（契约保真）：`out` 是**可选落点**（缺省由 _out_path 自动派生，
             # ComfyUI 那边叫 filename_prefix），不参与"必填"判定 —— 否则标准 ComfyUI 图会被误判。
             req = {k for k in spec["in"] if not k.endswith("?") and k != "out"}
@@ -2796,6 +4330,28 @@ try:
     NODES.update(getattr(_extra_nodes, "NODES", {}) or {})
 except Exception:  # noqa: BLE001
     pass
+
+# ── 2026-11-28：补齐上游「传统面」伙伴/桥接节点（全量对账后 coverage 差额）──
+#    AgnesFromComfyImage / AgnesImageGen / GatewayImageGen /
+#    BreezeTextToSpeech / TypeSafeJevPickImage / BatchCameras
+try:
+    from . import comfy_nodes_partner as _partner_nodes
+    NODES.update(getattr(_partner_nodes, "NODES", {}) or {})
+except Exception:  # noqa: BLE001
+    pass
+
+
+# ── 2026-11-29：秋叶整合包**全量契约补齐**（主人令：秋叶有多少节点天真就必须有多少）──
+#   真源 state/aki_contract.json = 静态解析秋叶 v3.2 实机（核心 + comfy_extras +
+#   15 个 custom_nodes）的 NODE_CLASS_MAPPINGS，共 771 个节点名；按四档绑执行体：
+#   A_logic 本地直通 / B_cloud 云端算力执行体 / C_unknown 如实 needs_upstream /
+#   D_model 如实 needs_dependency（无 CUDA）。已存在的节点一律不覆盖。
+try:
+    from . import comfy_nodes_aki as _aki_nodes
+    _aki_added = _aki_nodes.build_nodes(NODES)
+    NODES.update(_aki_added or {})
+except Exception:  # noqa: BLE001
+    _aki_added = {}
 
 
 # ── __main__ 放在文件末尾：run() 分派到的 _op_contract/_op_coverage 等

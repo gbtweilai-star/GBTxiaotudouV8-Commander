@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>model_sync · 主模型同步</title>
+<meta name="data-kind" content="model_sync">
+<style>
+  :root { --bg:#0f1115; --card:#171a21; --fg:#e8eaed; --dim:#9aa0a6; --ok:#3ddc84;
+          --warn:#ffb300; --bad:#ff5252; --line:#262a33; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; background:var(--bg); color:var(--fg);
+         font:14px/1.6 "Segoe UI","Microsoft YaHei",system-ui,sans-serif; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .sub { color:var(--dim); font-size:12px; margin-bottom:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px;
+          padding:14px 16px; margin-bottom:14px; }
+  .kv { display:grid; grid-template-columns:120px 1fr; gap:6px 12px; font-size:13px; }
+  .kv b { color:var(--dim); font-weight:400; }
+  code { background:#0c0e12; border:1px solid var(--line); border-radius:4px;
+         padding:1px 6px; font-size:12px; }
+  pre { background:#0c0e12; border:1px solid var(--line); border-radius:8px;
+        padding:12px; overflow:auto; max-height:360px; font-size:12px; margin:0; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11px;
+         border:1px solid var(--line); color:var(--dim); }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<h1>model_sync · 主模型同步</h1>
+<div class="sub">
+  真源 <code>state/model_sync/current.json</code>。云端导演/裁判/任何调大模型的地方
+  <b>一律跟当前会话主模型同一个</b>，不许自己另挑免费小档。
+  <span class="tag">主人令 2026-11-28「跟主模型同步使用」</span>
+</div>
+
+<div class="card">
+  <div class="kv">
+    <b>真源读法</b><span><code>model_sync.run("get")</code>（读时自动跟随，不用手动 announce）</span>
+    <b>锁定位置</b><span><code>gbt_allinone/llm/cloud_llm.py</code> 选路入口（本体落地，不靠调用方自觉）</span>
+    <b>返回读数</b><span><code>main_sync</code>：<span class="ok">synced</span>=已跟随 / <span class="warn">none</span>=没同步上</span>
+    <b>硬约束①</b><span>显式点名（model/provider）<b>一字不改</b>，且<b>不回写</b>真源</span>
+    <b>硬约束②</b><span>读真源必须带 <code>no_auto=True</code>（否则会 cloud_llm→model_sync→cloud_llm 递归）</span>
+    <b>判据</b><span><code>gbt_allinone/tests/test_main_model_lock.py</code>（8 条）</span>
+  </div>
+</div>
+
+<div class="card">
+  <div style="color:var(--dim);font-size:12px;margin-bottom:8px">
+    为什么不许蹭免费小档（实测铁证）
+  </div>
+  <pre>nvidia/...:free   → 撞 rate limit for free users、偶发空回答、
+                    把「仅依元数据推断」当真裁判（conf 0.3）
+kilo-auto/free    → 8–9s 出计划、零限流、挑图 conf 0.95–0.98
+
+调用口径（面板不直接跑，走唯一门）：
+  python -c "import sys;sys.path.insert(0,r'&lt;repo&gt;');from gbt_allinone import api;print(api.run_task('model_sync',{'op':'get'}))"
+
+切主模型：换会话模型后真源超 15 分钟会自动从 cloud_llm 取活值；
+          也可显式 api.run_task('model_sync',{'op':'set','model':'x','provider':'y'})</pre>
+</div>
+</body>
+</html>

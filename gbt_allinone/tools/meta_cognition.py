@@ -20,7 +20,7 @@ GAP_TYPES = ("missing_context", "uncertain", "unknown_topic", "missing_param")
 GAP_CN = {"missing_context": "缺上下文", "uncertain": "不确定",
           "unknown_topic": "未知领域", "missing_param": "缺参数"}
 
-SCOPES = ("tentacle", "brain", "router", "gate", "audit")
+SCOPES = ("tentacle", "brain", "router", "gate", "audit", "vision")
 
 KNOWLEDGE_SPOTS = (
     "gbt_allinone/store/devoured/<主题>/knowledge.json",
@@ -245,7 +245,7 @@ def run(op="law", **params) -> dict:
                 # 让"引用不是写入"这件事**看得见**：只读口如实报已落盘多少条
                 "persisted_reflections": _PERSISTED["count"],
                 "ops": ["law", "knowledge_spots", "external_scopes", "reflect",
-                        "reflections", "short_boards", "decide", "persist"],
+                        "reflections", "short_boards", "decide", "persist", "observe"],
                 "non_readonly_op": "persist（会写 root_fix.work_log）"}
     if op == "knowledge_spots":
         return {"ok": True, "readonly": True, "spots": list(KNOWLEDGE_SPOTS),
@@ -274,8 +274,112 @@ def run(op="law", **params) -> dict:
             _PERSISTED["count"] += int(out.get("persisted") or 0)
             _PERSISTED["last"] = out
         return out
+    if op == "observe":
+        # 🔴 2026-11-28 主人令「把元认知跟原生视觉连接上，这样她才能看到什么都知道」。
+        #    病根：原来 reflect 只吃**调用方传进来的** gaps —— 她看不见东西，
+        #    缺口全靠别人告诉。现在给一条"自己看 → 自己出缺口"的口：
+        #    先跑原生视觉（face_emotion 表情情绪 / vision_arsenal 矩阵），
+        #    把读到的**客观读数**翻成 GAP_TYPES 里的缺口，再交给 reflect 判红线。
+        #    纪律：只读（不改文件、不出网付费）；看到的才算，看不到如实说看不到。
+        return _observe_and_reflect(params)
     raise ValueError("未知 op %r（可用：law/knowledge_spots/external_scopes/reflect/"
-                     "reflections/short_boards/decide/persist）" % (op,))
+                     "reflections/short_boards/decide/persist/observe）" % (op,))
+
+
+def _observe_and_reflect(params: dict) -> dict:
+    """看 → 判 → 出缺口（元认知与原生视觉的连接层）。
+
+    支持的观察目标：
+      · video / path 指向视频      ⇒ face_emotion 出情绪轨迹与漏检
+      · image 指向图片             ⇒ face_emotion 出单脸情绪
+      · 什么都不给                 ⇒ 出**视觉能力矩阵**当"我现在能看见什么"
+    产出的 gaps 一定落在 GAP_TYPES 内；判不了的如实记 `unknown` 不硬猜。
+    """
+    import pathlib as _pl
+
+    target = str(params.get("video") or params.get("image") or params.get("path") or "").strip()
+    gaps: list = []
+    seen: dict = {"observations": []}
+
+    # ① 什么都不给：先自报"我现在能看见什么"（能力面），这不是缺口，是家底
+    if not target:
+        try:
+            from .. import vision_arsenal as _va
+            mx = _va.matrix() or {}
+            groups = mx.get("matrix") or {}
+            total = sum(len(v or []) for v in groups.values())
+            avail, need = [], []
+            for g, items in groups.items():
+                for it in (items or []):
+                    (avail if it.get("status") == "available" else need).append(
+                        "%s/%s" % (g, it.get("cn") or it.get("id")))
+            seen["observations"].append({
+                "kind": "capability_matrix", "total": total,
+                "available": len(avail), "needs_dependency": len(need),
+                "unavailable_sample": need[:8]})
+            # 有不可用的能力面 ⇒ 这是真缺口（不会做 ≠ 会做）
+            if need:
+                gaps.append({"type": "unknown_topic", "scope": "vision",
+                             "note": "视觉能力面有 %d 项不可用：%s"
+                                     % (len(need), "、".join(need[:6]))})
+        except Exception as e:                       # noqa: BLE001
+            seen["observations"].append({"kind": "capability_matrix",
+                                         "error": "%s: %s" % (type(e).__name__, e)})
+        seen["note"] = "没给观察目标 ⇒ 只报能力家底，不当成'看过画面'"
+
+    # ② 给了视频/图片：真的看（表情情绪 + 漏检）
+    else:
+        p = _pl.Path(target).expanduser()
+        if not p.is_file():
+            gaps.append({"type": "missing_param", "scope": "vision",
+                         "note": "要看的目标不在盘上：%s" % str(p)[:180]})
+            seen["observations"].append({"kind": "missing_file", "path": str(p)})
+        else:
+            try:
+                from .. import face_emotion as _fe
+                is_vid = p.suffix.lower() in (".mp4", ".mov", ".avi", ".mkv", ".webm")
+                r = (_fe.video(str(p), int(params.get("frames") or 8)) if is_vid
+                     else _fe.image(str(p)))
+                seen["observations"].append({"kind": "face_emotion" if r.get("ok")
+                                             else "face_emotion_failed",
+                                             "ok": r.get("ok"),
+                                             "why": r.get("why"),
+                                             "arc": r.get("arc"),
+                                             "avg_conf": r.get("avg_conf"),
+                                             "detected": r.get("detected"),
+                                             "missed": r.get("missed")})
+                # 把视觉**客观读数**翻成缺口（只用真读数，不凭感觉）
+                for prob in (r.get("problems") or []):
+                    txt = str(prob.get("problem") or "")
+                    sev = str(prob.get("severity") or "")
+                    gtype = "missing_context" if sev in ("高", "中") else "uncertain"
+                    gaps.append({"type": gtype, "scope": "vision",
+                                 "note": "%s（%s）→ %s"
+                                         % (txt, sev, str(prob.get("fix") or "")[:80])})
+                if r.get("status") == "no_face":
+                    gaps.append({"type": "unknown_topic", "scope": "vision",
+                                 "note": "全片没检出人脸：表情无法评估（构图/逆光/背对镜头）"})
+                if not r.get("ok") and not r.get("problems"):
+                    gaps.append({"type": "uncertain", "scope": "vision",
+                                 "note": "看了但没读出结论：%s" % str(r.get("why") or r.get("status"))[:120]})
+            except Exception as e:                   # noqa: BLE001
+                gaps.append({"type": "unknown_topic", "scope": "vision",
+                             "note": "视觉链路没跑起来：%s: %s" % (type(e).__name__, str(e)[:120])})
+
+    # ③ 缺口交给元认知本体判红线（自省不是自责 / 类型合法 / scope 合法）
+    out = _DEFAULT.reflect(
+        str(params.get("task_id") or "meta-observe"),
+        gaps,
+        params.get("guesses"),
+        str(params.get("scope") or "tentacle"),
+    )
+    out["op"] = "observe"
+    out["observed"] = seen
+    out["observed_count"] = len(seen.get("observations") or [])
+    out["gaps_from_vision"] = len(gaps)
+    out["note"] = ("缺口来自**自己看画面**（原生视觉客观读数），不是别人告诉的；"
+                   "判不了的记 unknown，不硬猜")
+    return out
 
 
 HONEST_BOUNDARY = (

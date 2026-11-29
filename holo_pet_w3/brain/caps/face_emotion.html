@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>face_emotion · 表情与情绪</title>
+<meta name="data-kind" content="face_emotion">
+<style>
+  :root { --bg:#0f1115; --card:#171a21; --fg:#e8eaed; --dim:#9aa0a6; --ok:#3ddc84; --warn:#ffb300; --bad:#ff5252; --line:#262a33; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; background:var(--bg); color:var(--fg);
+         font:14px/1.6 "Segoe UI","Microsoft YaHei",system-ui,sans-serif; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .sub { color:var(--dim); font-size:12px; margin-bottom:18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  input[type=file], input[type=text] { background:#0c0e12; color:var(--fg); border:1px solid var(--line);
+         border-radius:6px; padding:7px 10px; font-size:13px; }
+  input[type=text] { flex:1; min-width:280px; }
+  button { background:#2b3240; color:var(--fg); border:1px solid var(--line); border-radius:6px;
+           padding:7px 14px; cursor:pointer; font-size:13px; }
+  button:hover { background:#353d4e; }
+  button:disabled { opacity:.5; cursor:default; }
+  pre { background:#0c0e12; border:1px solid var(--line); border-radius:8px; padding:12px;
+        overflow:auto; max-height:420px; font-size:12px; margin:0; }
+  .k { color:var(--ok); } .w { color:var(--warn); } .b { color:var(--bad); }
+  .tag { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11px;
+         border:1px solid var(--line); color:var(--dim); }
+</style>
+</head>
+<body>
+<h1>face_emotion · 表情与情绪分析</h1>
+<div class="sub">
+  OpenCV <b>YuNet</b> 找人脸 + ONNX Model Zoo 官方 <b>FER+</b> 判 8 类情绪（中性/喜/惊/哀/怒/厌/惧/蔑）。
+  全开源、纯 CPU、零付费。<span class="tag">只判静态表情类别，不判演技好坏</span>
+</div>
+
+<div class="card">
+  <div class="row">
+    <b>视频路径</b>
+    <input type="text" id="vpath" placeholder="C:\...\xxx.mp4">
+    <label style="color:var(--dim)">帧数</label>
+    <input type="text" id="frames" value="8" style="width:64px;min-width:64px">
+    <button id="runv">分析视频</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <b>或上传图片</b>
+    <input type="file" id="img" accept="image/*">
+    <button id="runi">分析图片</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row" style="margin-bottom:8px">
+    <b>结果</b>
+    <span id="state" class="tag">待运行</span>
+  </div>
+  <pre id="out">（这里显示情绪轨迹与挑错清单）
+
+调用口径（本页只是面板，真执行走唯一门）：
+  python -c "import sys;sys.path.insert(0,'&lt;repo&gt;');from gbt_allinone import api;print(api.run_task('face_emotion',{'op':'video','path':'&lt;视频&gt;','frames':8}))"
+
+挑错判据（“知道自己哪里做得不好”靠这三条）：
+  · 平均置信 &lt; 0.5        → 脸部信息不足（逆光/剪影/脸太小/侧脸），建议补面部主光
+  · 全片只有一个表情       → 情绪无起伏、表演平淡，建议给情绪节拍（至少两次变化）
+  · 漏检 ≥ max(2, 帧数/3) → 检不到人脸，建议关键台词镜头给正脸近景</pre>
+</div>
+
+<script>
+// 本页是只读面板：真正执行经唯一门（GBT万能插 run_task），不在浏览器里跑推理。
+function setState(t, cls) {
+  const e = document.getElementById('state');
+  e.textContent = t; e.className = 'tag ' + (cls || '');
+}
+document.getElementById('runv').addEventListener('click', function () {
+  const p = document.getElementById('vpath').value.trim();
+  if (!p) { setState('先填视频路径', 'w'); return; }
+  const n = document.getElementById('frames').value.trim() || '8';
+  document.getElementById('out').textContent =
+    '请在终端/会话里执行（面板不直接跑推理，避免绕过唯一门）：\n\n' +
+    "python -c \"import sys;sys.path.insert(0,r'C:\\Users\\ADMIN\\Desktop\\GBTxiaotudouV8-Commander');" +
+    "from gbt_allinone import api;print(api.run_task('face_emotion',{'op':'video','path':r'" + p +
+    "','frames':" + n + "}))\"";
+  setState('已生成命令', 'k');
+});
+document.getElementById('runi').addEventListener('click', function () {
+  const f = document.getElementById('img').files[0];
+  if (!f) { setState('先选图片', 'w'); return; }
+  document.getElementById('out').textContent =
+    '图片：' + f.name + '\n\n请在终端/会话里执行：\n\n' +
+    "python -c \"import sys;sys.path.insert(0,r'C:\\Users\\ADMIN\\Desktop\\GBTxiaotudouV8-Commander');" +
+    "from gbt_allinone import api;print(api.run_task('face_emotion',{'op':'image','path':r'<图片路径>'}))\"";
+  setState('已生成命令', 'k');
+});
+</script>
+</body>
+</html>

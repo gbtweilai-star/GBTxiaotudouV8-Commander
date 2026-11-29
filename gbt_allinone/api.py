@@ -2481,6 +2481,17 @@ def _run_benign(kind, payload, policy_decision=None):
         return vision_ocr.run(str(p.get("op") or "read"),
                               image=p.get("image") or p.get("path"),
                               lang=p.get("lang"))
+    # 2026-11-28 表情与情绪（开源补齐）：OpenCV YuNet 找人脸 + ONNX FER+ 判 8 类情绪。
+    # 与上面那 5 位分开写，是因为它的 op 语义不同（image/video），不套"给了料就干活"的推断。
+    if kind == "face_emotion":
+        from . import face_emotion as _fe
+        _kw = dict(payload or {})
+        _op = str(_kw.pop("op", "") or "").strip().lower()
+        if not _op:
+            _op = "video" if (_kw.get("video") or str(_kw.get("path") or "").lower()
+                              .endswith((".mp4", ".mov", ".avi", ".mkv", ".webm"))) else (
+                "image" if (_kw.get("image") or _kw.get("path")) else "status")
+        return _fe.run(_op, **_kw)
     if kind in ("vision_embed", "vision_detect", "vision_segment",
                 "vision_pose", "vision_track"):
         # 2026-11-04 补位：视觉作战区 19 位里有 5 位原本**只有模块、没有能力位** ——

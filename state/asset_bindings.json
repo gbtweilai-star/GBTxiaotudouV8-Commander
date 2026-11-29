@@ -225,7 +225,8 @@
    "pentest_knowledge",
    "sensory_neighborhood",
    "comfy_native",
-   "model_sync"
+   "model_sync",
+   "face_emotion"
   ],
   "note": "autobind",
   "bound_at": "2026-11-02T23:53:37"
@@ -281,7 +282,8 @@
    "pentest_knowledge",
    "sensory_neighborhood",
    "comfy_native",
-   "one_shot"
+   "one_shot",
+   "face_emotion"
   ],
   "note": "autobind",
   "bound_at": "2026-11-02T23:53:37"
@@ -2024,7 +2026,8 @@
  },
  "tools/filmgrade.py": {
   "tentacles": [
-   "health"
+   "health",
+   "comfy_native"
   ],
   "note": "autobind",
   "bound_at": "2026-11-04T14:31:55"
@@ -77133,7 +77136,8 @@
   "tentacles": [
    "acceptance_gate",
    "sched_tick",
-   "comfy_native"
+   "comfy_native",
+   "cloud_llm"
   ],
   "note": "autobind",
   "bound_at": "2026-11-28T02:40:01"
@@ -77397,5 +77401,167 @@
   ],
   "note": "autobind",
   "bound_at": "2026-11-28T20:15:59"
+ },
+ "gbt_allinone/tools/comfy_nodes_partner.py": {
+  "tentacles": [
+   "domain:tools"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-28T21:12:28"
+ },
+ "gbt_allinone/tests/test_comfy_nodes_partner.py": {
+  "tentacles": [
+   "comfy_native"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-28T21:13:38"
+ },
+ "tools/cloud_direct_verify.py": {
+  "tentacles": [
+   "comfy_native"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-28T21:21:55"
+ },
+ "gbt_allinone/tests/test_comfy_audio_gate_regress.py": {
+  "tentacles": [
+   "verification_seal"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-28T21:28:19"
+ },
+ "gbt_allinone/tests/test_main_model_lock.py": {
+  "tentacles": [
+   "comfy_native",
+   "cloud_llm"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-28T21:39:01"
+ },
+ "gbt_allinone/tests/test_video_analysis_sampling.py": {
+  "tentacles": [
+   "comfy_native"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-28T21:47:06"
+ },
+ "tools/video_emotion.py": {
+  "tentacles": [
+   "face_emotion"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-28T21:57:58"
+ },
+ "gbt_allinone/face_emotion.py": {
+  "tentacles": [
+   "face_emotion"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-28T21:57:58"
+ },
+ "gbt_allinone/tests/test_face_emotion.py": {
+  "tentacles": [
+   "comfy_native"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-28T22:00:42"
+ },
+ "gbt_allinone/tests/test_meta_cognition_vision_link.py": {
+  "tentacles": [
+   "acceptance_gate"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-28T22:13:44"
+ },
+ "gbt_allinone/tests/test_vision_cloud_and_grade_knobs.py": {
+  "tentacles": [
+   "comfy_native"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-28T22:22:03"
+ },
+ "gbt_allinone/tests/test_vision_make_cloud.py": {
+  "tentacles": [
+   "comfy_native"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-28T22:27:12"
+ },
+ "gbt_allinone/tools/comfy_native.py.bak_music": {
+  "tentacles": [
+   "domain:tools"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-29T03:02:14"
+ },
+ "gbt_allinone/tools/comfy_native.py.bak_music2": {
+  "tentacles": [
+   "domain:tools"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-29T03:11:22"
+ },
+ "gbt_allinone/llm/key_gateway.py.bak_opencode": {
+  "tentacles": [
+   "domain:llm"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-29T03:17:44"
+ },
+ "gbt_allinone/tools/comfy_nodes_aki.py": {
+  "tentacles": [
+   "domain:tools"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-29T03:31:41"
+ },
+ "gbt_allinone/state/aki_contract.json": {
+  "tentacles": [
+   "cloud_llm"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-29T03:31:41"
+ },
+ "gbt_allinone/state/aki_tiered.json": {
+  "tentacles": [
+   "cloud_llm"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-29T03:31:41"
+ },
+ "gbt_allinone/tools/comfy_aki_remote.py": {
+  "tentacles": [
+   "domain:tools"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-29T03:43:40"
+ },
+ "tools/codex-scripts/face_lock_batch.py": {
+  "tentacles": [
+   "comfy_cloud"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-29T04:54:41"
+ },
+ "tools/run_kitten_backflip.py": {
+  "tentacles": [
+   "cloud_llm"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-29T15:58:45"
+ },
+ "tools/tz_sync_watch.py": {
+  "tentacles": [
+   "cloud_llm"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-29T15:58:45"
+ },
+ "gbt_allinone/tests/test_direct_duo.py": {
+  "tentacles": [
+   "cloud_llm"
+  ],
+  "note": "autobind",
+  "bound_at": "2026-11-29T17:48:37"
  }
 }

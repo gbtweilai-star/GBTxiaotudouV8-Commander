@@ -1205,9 +1205,17 @@ def _is_own_weights_lane(url: str) -> bool:
         if host.lower() not in ("127.0.0.1", "localhost", "::1"):
             return False
         from . import key_gateway as _kg
-        spec = (_kg._BY_NAME.get("potato") or {})
-        lane_url = str(_kg._url_of(spec) if hasattr(_kg, "_url_of") else spec.get("url") or "")
-        return bool(lane_url) and _ng.is_loopback(lane_url)
+        # 2026-11-29：除了她自己的 8111 权重口，DSH xdpool 插件的回环 relay（8326）
+        #   也算「本机车道」——密钥/算力/数据都在这台机器内，不是出网、不花钱。
+        #   只认 **PROVIDERS 里显式标了 local_loopback 的车道**，防止任意非标端口被放行。
+        for _nm in ("potato", "xdpool-global"):
+            spec = (_kg._BY_NAME.get(_nm) or {})
+            lane_url = str(_kg._url_of(spec) if hasattr(_kg, "_url_of") else spec.get("url") or "")
+            # 车道声明是 base（.../v1），实际请求是 base + /chat/completions ⇒ 前缀匹配。
+            if (lane_url and _ng.is_loopback(lane_url)
+                    and str(url).rstrip("/").startswith(lane_url.rstrip("/"))):
+                return True
+        return False
     except Exception:                                          # noqa: BLE001
         return False
 
@@ -1293,6 +1301,11 @@ def _call_once(wire, base_url, model, api_key, body, system, prompt, timeout, pr
             _hdrs["Authorization"] = "Bearer " + api_key
     _body = dict(body)
     _body["model"] = model
+    # 🔴 2026-11-29：xdpool 本地 relay（127.0.0.1:8326）默认回 SSE，_safe_json 期望 JSON
+    #    ⇒ 必须显式 stream:false 才拿到标准 JSON（实测 reply 正常）。只对这条回环车道加，
+    #    其它 OpenAI 兼容车道行为一字不变。
+    if "127.0.0.1:8326" in str(base_url) or "xdpool" in str(provider or ""):
+        _body["stream"] = False
     data = _safe_json(base_url.rstrip("/") + "/chat/completions", _body, _hdrs, timeout,
                       audit_provider=provider or PROVIDER, audit_model=model)
     _choice = (data.get("choices") or [{}])[0] or {}
@@ -1556,6 +1569,40 @@ def run(action=None, **params):
         #    （purpose 命中某触手 profile ⇒ 直接拿该 profile 的 key 调 agnes），**绕过了 plan(prefer=…)**。
         #    ⇒ 点名优先，捷径让路（无显式点名时行为一字不变）。
         _explicit_lane = str(params.get("provider") or os.environ.get("GBT_LLM_PROVIDER") or "").strip()
+        # 🔴 2026-11-28 主人令「跟主模型同步使用」——**主模型同步锁定**（永久固化）。
+        #    病案：天真导演曾自己去挑 `nvidia/...:free` 这类免费小档，结果撞
+        #    `rate limit for free users`、偶发空回答，还把"仅依元数据推断"当真裁判。
+        #    主人明确：那个免费小档"没什么用"，要的是**跟当前会话主模型同一个**。
+        #    口径（三层，越靠前越优先）：
+        #      ① 调用方显式点名（params.model/provider 或 env）⇒ 一字不改，照它走；
+        #      ② 调用方没点名 ⇒ **读 model_sync 真源拿主模型**，并把它当成"点名"，
+        #         这样下面的触手 profile 捷径与自动选路都不会再把请求甩到别的小档；
+        #      ③ 真源取不到（未落盘/读失败）⇒ 保持原行为（不因为读不到就硬改选路），
+        #         但在返回里标 `main_sync="none"`，让调用方知道没同步上。
+        #    诚实边界：这只锁"走哪条道/哪个模型"，不保证该模型一定成功；
+        #    它真要限流/挂了，照常按下面的 5xx/429 逻辑退避或换道，不假装成功。
+        _main_sync = "none"
+        _main_sync_from = ""
+        if not _explicit_lane and not str(params.get("model") or "").strip():
+            try:
+                from .. import model_sync as _ms0
+                # ⛔ 必须带 no_auto：model_sync 过期时会自己发起一次 cloud_llm chat 去刷新，
+                #    在这里那样调就是**递归**（cloud_llm → model_sync → cloud_llm）。
+                #    本处只读真源；真源过期就照旧不锁（返回 main_sync=none），
+                #    刷新由 model_sync 自己的路径去做，不在这条热路径里套娃。
+                _cur = _ms0.run("get", no_auto=True) or {}
+                _mm = str(_cur.get("model") or "").strip()
+                _mp = str(_cur.get("provider") or "").strip()
+                if _mm:
+                    params["model"] = _mm
+                    if _mp:
+                        params["provider"] = _mp
+                        _explicit_lane = _mp
+                    _main_sync = "synced"
+                    _main_sync_from = str(_cur.get("synced_at") or "")
+            except Exception as _e_ms:                   # noqa: BLE001
+                _main_sync = "none"
+                _main_sync_from = "%s: %s" % (type(_e_ms).__name__, str(_e_ms)[:80])
         for _kw, _prof in ([] if _explicit_lane else _PURPOSE_ROUTING_MAP.items()):
             if _kw in _purpose:
                 _matched_prof = _prof
@@ -1744,17 +1791,27 @@ def run(action=None, **params):
                     # 🔴 2026-11-28 模型统一同步：每次成功调用顺手把「实际用的模型」
                     #    写进 model_sync 真源 —— 天真导演/剪辑自动跟随当前会话实际
                     #    在用的模型，无需手动 announce。尽力而为，失败不影响主流程。
-                    try:
-                        from .. import model_sync as _ms
-                        _ms.run("set", model=_model_now or _mat["model"],
-                                provider=_prov, source="cloud_llm_live")
-                    except Exception:
-                        pass
+                    # 🔴 2026-11-28 修正（实测踩到）：**显式点名不算"主模型"**。
+                    #    病案：测试里点了 `model=agnes-2.5-flash`，它调用成功就把真源
+                    #    改成了 agnes ——主模型被一次临时点名顶掉了。真源该记的是
+                    #    "当前会话主模型"，不是"上一次谁成功过"。
+                    #    判据：只有**没显式点名**（即本来就按主模型走，main_sync=synced）
+                    #    才回写；点名调用一律不碰真源。
+                    if _main_sync == "synced":
+                        try:
+                            from .. import model_sync as _ms
+                            _ms.run("set", model=_model_now or _mat["model"],
+                                    provider=_prov, source="cloud_llm_live")
+                        except Exception:
+                            pass
                     return {"ok": True, "reply": _reply, "provider": _prov,
                             "model": _model_now or _mat["model"],
                             "lane_free": bool((_lane or {}).get("free")),
                             "key_masked": _mat["masked"],
                             "brand": _KG.BRAND_TAG,
+                            # 主模型同步读数：synced=已按 model_sync 跟随；none=没同步上（带原因）
+                            "main_sync": _main_sync,
+                            "main_sync_from": _main_sync_from,
                             "auto_switched": bool(_pl.get("auto_switched")),
                             "switched_from": _pl.get("switched_from"),
                             "tried_before": list(dict.fromkeys(
